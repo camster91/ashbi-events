@@ -191,7 +191,7 @@ final class Details {
 	 *
 	 * @param object $row Date.
 	 */
-	private static function overnight( object $row ): bool {
+	public static function overnight( object $row ): bool {
 		return ! $row->all_day
 			&& substr( $row->end_local, 11 ) < substr( $row->start_local, 11 )
 			&& Sync::clock( $row->start_local )->modify( '+1 day' )->format( 'Y-m-d' ) === substr( $row->end_local, 0, 10 );

@@ -23,6 +23,9 @@ final class Plugin {
 		Event\Type::register();
 		Event\Access::register();
 		Dates\Sync::register();
+		Display\Style::register();
+		Display\Listing::register();
+		Display\Blocks::register();
 		Install::register();
 		if ( is_admin() ) {
 			Admin\Menu::register();
