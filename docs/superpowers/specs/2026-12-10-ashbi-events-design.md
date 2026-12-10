@@ -1,6 +1,6 @@
 # Ashbi Events: design
 
-Status: waiting for Cameron's approval. Working name "Ashbi Events", slug `ashbi-events`, prefix `ashbev`.
+Status: approved by Cameron on 2026-12-10. Working name "Ashbi Events", slug `ashbi-events`, prefix `ashbev`.
 Decisions marked **(Cameron)** are his. Everything else is a proposal.
 
 ## Why
