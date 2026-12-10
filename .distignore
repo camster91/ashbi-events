@@ -1,0 +1,30 @@
+# Files and folders left out of the release zip (scripts/build-plugin.sh).
+# Keep in step with the export-ignore lines in .gitattributes.
+
+# Dotfiles and dotfolders anywhere: .git, .github, .wordpress-org, .gitignore,
+# .gitattributes, .distignore, .env, .DS_Store, editor settings.
+.*
+
+# Development folders.
+/tests
+/docs
+/design
+/scripts
+/node_modules
+/vendor
+/dist
+/build
+
+# Development files.
+/README.md
+/CHANGELOG.md
+/CONTRIBUTING.md
+/package.json
+/package-lock.json
+/composer.json
+/composer.lock
+/phpcs.xml
+/phpcs.xml.dist
+*.map
+*.md
+Thumbs.db

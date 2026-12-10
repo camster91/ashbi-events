@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.DS_Store
+Thumbs.db
+
+# Local environment files.
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+/build/
+browser-results/
+.superpowers/
