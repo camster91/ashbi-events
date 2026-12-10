@@ -53,6 +53,7 @@ final class Menu {
 		add_submenu_page( self::TOP, __( 'Event categories', 'ashbi-events' ), __( 'Categories', 'ashbi-events' ), Access::CAP, 'edit-tags.php?taxonomy=' . Type::CATEGORY . '&post_type=' . Type::POST );
 		$import = add_submenu_page( self::TOP, __( 'Import events', 'ashbi-events' ), __( 'Import', 'ashbi-events' ), Access::CAP, ImportPage::PAGE, array( ImportPage::class, 'screen' ) );
 		add_action( "load-$import", array( ImportPage::class, 'load' ) );
+		add_submenu_page( self::TOP, __( 'Events settings', 'ashbi-events' ), __( 'Settings', 'ashbi-events' ), 'manage_options', Settings::PAGE, array( Settings::class, 'screen' ) );
 	}
 
 	/**

@@ -29,11 +29,13 @@ final class Plugin {
 		Display\Blocks::register();
 		Display\EventPage::register();
 		Calendar\Feed::register();
+		Abilities::register();
 		Install::register();
 		if ( is_admin() ) {
 			Admin\Menu::register();
 			Admin\EventList::register();
 			Admin\EventForm::register();
+			Admin\Settings::register();
 			Admin\Studio::register();
 			Admin\QuickStart::register();
 		}

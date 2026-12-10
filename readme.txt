@@ -8,11 +8,90 @@ Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Add events in seconds, repeat them, and show them in any design. Free.
+Add events in seconds, repeat them any way you like, and show them in seven looks or your own design. All free.
 
 == Description ==
 
-Ashbi Events is being built.
+Ashbi Events is an events calendar anyone can keep up to date. Add an event from your phone, press one button, and it's on your site. Everything is free. There's no account, no tracking and nothing to buy.
+
+**Easy for you**
+
+* One short form: name, day, time, place, photo. That's it.
+* Events that repeat: daily, weekly, every other week, monthly by date or weekday ("2nd Tuesday"), yearly, or a list of days. Skip any day.
+* Change or cancel one date without touching the rest.
+* Create Events page: one click makes a page for you to check, then publish.
+* Bring your events in from Google, Apple or Outlook, from a spreadsheet, or from The Events Calendar. Look first. They arrive as drafts, and never twice.
+* An Events manager role, for people who should look after events and nothing else.
+
+**Good-looking on your site**
+
+* List, cards or month calendar, made for phones first.
+* Seven looks: Minimal, Editorial, Bold, Glass, Glow, Brutal and Aura. Choose the corners, shadow, font and colour, with a preview of your own events.
+* Match my site: one click fills in your theme's colour and corners.
+* Category buttons, search and past events. They work with JavaScript off, too.
+* A page for every event, with an "Add to calendar" button, and details search engines understand.
+* A calendar feed people can subscribe to.
+
+**Any design you can make**
+
+Built your site with an AI tool or a designer? Keep the design. You change the events; the design stays.
+
+* The "Events, your design" block: build one card from ordinary blocks, and it's filled in for each event.
+* A shortcode with your own HTML, for page builders.
+* Single details anywhere, such as the next date of one event.
+
+RSVPs and tickets aren't in yet. For now, an event can link to wherever people book.
+
+== Shortcodes ==
+
+`[ashbi_events]`
+`[ashbi_events layout="cards" look="glow" category="music" filters="show"]`
+`[ashbi_events_design]<h3>{name}</h3><p>{when}</p><a href="{link}">Details</a>[/ashbi_events_design]`
+`[ashbi_event id="12" show="when"]`
+
+For ashbi_events: layout (list, cards, month), look, corners, shadow, font, theme (light, dark, auto), accent, columns, limit, category, heading, and filters, search, past and subscribe (show or hide).
+
+In a design you can use {name}, {when}, {date}, {time}, {place}, {photo}, {summary}, {link} and {join}.
+
+== Installation ==
+
+1. Go to Plugins, Add New, search for Ashbi Events, install and activate it.
+2. Open Events and press "Add your first event".
+3. Press "Create Events page", have a look, then press Publish.
+
+== Frequently Asked Questions ==
+
+= Is it really all free? =
+
+Yes. There's no paid version, and nothing in it asks you to buy something.
+
+= Can I move from another calendar? =
+
+Yes. Go to Events, then Import. It reads calendar files (.ics) from Google, Apple and Outlook, and spreadsheets saved as CSV. If you have events from The Events Calendar, it finds them, even with that plugin off. Repeats we can't copy are pointed out, so you can fix them.
+
+= What happens when the clocks change? =
+
+Nothing. A 7 pm event stays at 7 pm, and follows your site's time zone.
+
+= Does it work with page builders? =
+
+Yes. Use the shortcodes in any builder. On the Design screen, pick a design and copy the code.
+
+= Can an AI assistant add events? =
+
+On WordPress 6.9 and up, an assistant you connect to WordPress can list events, draft an event or cancel a date, with your permissions. New events are always drafts for a person to check. Nothing in this plugin contacts an AI service.
+
+= What happens to my events if I delete the plugin? =
+
+They're kept, unless you tick "Delete all events and settings too" in Events, then Settings.
+
+== External services ==
+
+This plugin never contacts another site. It has three kinds of link to outside sites, which open only when someone clicks them:
+
+* A place on an event page links to Google Maps, with that place and address. [Terms](https://policies.google.com/terms), [privacy](https://policies.google.com/privacy).
+* "Add to calendar" has a link to Google Calendar, with the event's name, time, place and web address. Same terms and privacy as above.
+* Links you add yourself, such as where to join or watch.
 
 == Changelog ==
 
