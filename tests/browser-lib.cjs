@@ -49,7 +49,7 @@ async function signIn( page, user = 'admin', pass = 'password' ) {
 /** Run a test: gives it a browser, prints the score, sets the exit code. */
 function run( test ) {
 	( async () => {
-		const browser = await chromium.launch( process.env.ASHBEV_CHROME ? { executablePath: process.env.ASHBEV_CHROME } : process.env.CI ? { channel: 'chromium' } : {} );
+		const browser = await chromium.launch( process.env.ASHBEV_CHROME ? { executablePath: process.env.ASHBEV_CHROME } : {} );
 		try {
 			await test( browser );
 		} catch ( e ) {

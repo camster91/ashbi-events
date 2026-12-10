@@ -51,7 +51,7 @@ jobs:
           node-version: '20'
       - run: npm install --no-save --ignore-scripts playwright@1.61.0 axe-core@4.11.0
       - name: Install Chromium
-        run: timeout 600 npx playwright install --with-deps --no-shell chromium || npx playwright install --no-shell chromium
+        run: timeout 600 npx playwright install --with-deps --only-shell chromium || npx playwright install --only-shell chromium
       - name: Start WordPress (wp-env)
         run: npx --yes @wordpress/env@10 start
       - name: Activate the plugin
