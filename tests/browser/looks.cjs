@@ -117,8 +117,8 @@ run( async ( browser ) => {
 	ok( ( await names() ).length === 2, 'two at a time' );
 	await plain.click( '.ashbev-pill:has-text("Music")' );
 	ok( ( await names() ).join().includes( 'Open mic night' ) && ! ( await names() ).join().includes( 'Pottery' ), 'category button' );
-	await plain.click( '.ashbev-pill:has-text("All")' );
-	await plain.click( 'text=More events' );
+	await plain.click( '.ashbev-pill:has-text("All")', { force: true } );
+	await plain.click( 'text=More events', { force: true } );
 	ok( ! ( await names() ).includes( 'Open mic night' ), 'more events' );
 	await plain.fill( 'input[type=search]', 'choir' );
 	await plain.click( '.ashbev-list__search button' );

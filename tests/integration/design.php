@@ -19,7 +19,7 @@ same( '<p>{nope}</p>', $fill( '<p>{nope}</p>', array( 'name' => 'x' ) ) );
 same( '<p>x</p>', $fill( '<p>x<img src="{photo}" alt=""></p>', array( 'photo' => '' ) ), 'no photo, no image' );
 same( '<p>x</p>', $fill( '<p>x<a class="b" href="{join}">Join <b>us</b></a></p>', array( 'join' => '' ) ), 'no link, no link' );
 lacks( '[gallery]', $fill( '{name}', array( 'name' => '[gallery]' ) ), 'a name can\'t run a shortcode' );
-has( 'https://x.test/?a=1&#38;b=2', $fill( '<a href="{link}">x</a>', array( 'link' => 'https://x.test/?a=1&b=2' ) ) );
+has( 'https://x.test/?a=1&#38;b=2', str_replace( '&#038;', '&#38;', $fill( '<a href="{link}">x</a>', array( 'link' => 'https://x.test/?a=1&b=2' ) ) ) ); // WordPress 6.6 writes it with a 0.
 
 fresh();
 at( '2027-01-10 12:00' );

@@ -50,6 +50,9 @@ async function signIn( page, user = 'admin', pass = 'password' ) {
 function run( test ) {
 	( async () => {
 		const browser = await chromium.launch( process.env.ASHBEV_CHROME ? { executablePath: process.env.ASHBEV_CHROME } : {} );
+		// WordPress animates between screens, which can freeze a browser with no window. Ask for less motion.
+		const open = browser.newContext.bind( browser );
+		browser.newContext = ( options ) => open( { reducedMotion: 'reduce', ...options } );
 		try {
 			await test( browser );
 		} catch ( e ) {
