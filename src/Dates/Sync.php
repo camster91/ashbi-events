@@ -139,15 +139,15 @@ final class Sync {
 		);
 
 		Store::together(
-			static function () use ( $plan, $open, $one_off, $when, $event_id ): void {
+			static function () use ( $plan, $open, $one_off, $wanted, $when, $event_id ): void {
 				foreach ( $plan->remove as $id ) {
 					Store::delete( $id );
 				}
 				foreach ( array_merge( $plan->keep, array_keys( $plan->move ), $plan->conflicts ) as $id ) {
 					$row = $open[ $id ];
 					$set = array( 'slot' => $plan->move[ $id ] ?? $row->slot );
-					if ( $one_off && $row->overrides ) {
-						// There's only one date to edit now, so nothing is special about it.
+					if ( $one_off && $row->overrides && in_array( $set['slot'], $wanted, true ) ) {
+						// This is the event's own date now, so nothing is special about it.
 						$row->overrides   = array();
 						$set['overrides'] = null;
 					}

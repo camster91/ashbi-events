@@ -28,10 +28,8 @@ final class Install {
 	 * The plugin was switched on. On a network, other sites set themselves up on their next visit.
 	 */
 	public static function activate(): void {
+		// Setting up waits for the next visit. On this one WordPress is past the point where it learns about events, so their addresses wouldn't work.
 		delete_option( 'ashbev_version' );
-		if ( did_action( 'init' ) ) {
-			self::maybe_upgrade();
-		}
 	}
 
 	/**

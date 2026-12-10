@@ -186,7 +186,7 @@ final class IcsReader {
 	 * @param string $ics File.
 	 */
 	private static function events( string $ics ): array {
-		$ics    = preg_replace( '/^\xEF\xBB\xBF/', '', $ics );
+		$ics    = Text::utf8( $ics );
 		$lines  = preg_split( '/\r\n|\r|\n/', preg_replace( '/(?:\r\n|\r|\n)[ \t]/', '', $ics ) );
 		$out    = array();
 		$event  = null;

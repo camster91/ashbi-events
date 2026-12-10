@@ -67,6 +67,9 @@ final class EventForm {
 				'use'     => __( 'Use this photo', 'ashbi-events' ),
 				'library' => __( 'Choose from your photos', 'ashbi-events' ),
 				'another' => __( 'Add another date', 'ashbi-events' ),
+				'max'     => self::most(),
+				/* translators: %s: a size, such as "8 MB". */
+				'big'     => sprintf( __( 'That photo is too big. Your site takes photos up to %s. Pick a smaller one.', 'ashbi-events' ), size_format( self::most() ) ),
 				'leave'   => __( 'Leave without saving?', 'ashbi-events' ),
 			)
 		);
@@ -106,11 +109,30 @@ final class EventForm {
 	}
 
 	/**
+	 * What to do about a photo that's too big.
+	 */
+	private static function too_big(): string {
+		/* translators: %s: a size, such as "8 MB". */
+		return sprintf( __( 'That photo is too big. Your site takes photos up to %s, so nothing was saved. Pick a smaller one.', 'ashbi-events' ), size_format( self::most() ) );
+	}
+
+	/**
+	 * The most a photo can be, leaving room for the rest of the form.
+	 */
+	private static function most(): int {
+		return max( 0, wp_max_upload_size() - 100 * KB_IN_BYTES );
+	}
+
+	/**
 	 * Before the screen shows: save, if something was sent.
 	 */
 	public static function load(): void {
 		$id = self::event_id();
 		if ( ! isset( $_SERVER['REQUEST_METHOD'] ) || 'POST' !== $_SERVER['REQUEST_METHOD'] ) {
+			return;
+		}
+		if ( ! $_POST && ! $_FILES ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nothing came: PHP drops everything when a photo is over its own limit.
+			self::$wrong['photo'] = self::too_big();
 			return;
 		}
 		check_admin_referer( 'ashbev_event_' . $id );

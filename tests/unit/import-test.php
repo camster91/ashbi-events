@@ -5,7 +5,7 @@
 
 define( 'ABSPATH', __DIR__ );
 require dirname( __DIR__ ) . '/lib.php';
-foreach ( array( 'Domain/Rule', 'Import/IcsReader', 'Import/CsvReader' ) as $file ) {
+foreach ( array( 'Domain/Rule', 'Import/Text', 'Import/IcsReader', 'Import/CsvReader' ) as $file ) {
 	require dirname( __DIR__, 2 ) . "/src/$file.php";
 }
 

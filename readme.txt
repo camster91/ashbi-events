@@ -17,7 +17,7 @@ Ashbi Events is an events calendar anyone can keep up to date. Add an event from
 **Easy for you**
 
 * One short form: name, day, time, place, photo. That's it.
-* Events that repeat: daily, weekly, every other week, monthly by date or weekday ("2nd Tuesday"), yearly, or a list of days. Skip any day.
+* Events that repeat: daily, weekly, every other week, monthly by date or weekday ("2nd Tuesday"), yearly, or a list of days. Cancel any one of them.
 * Change or cancel one date without touching the rest.
 * Create Events page: one click makes a page for you to check, then publish.
 * Bring your events in from Google, Apple or Outlook, from a spreadsheet, or from The Events Calendar. Look first. They arrive as drafts, and never twice.

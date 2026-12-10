@@ -112,16 +112,20 @@ final class Importer {
 	 * Remember what was read, for this person.
 	 *
 	 * @param array $read What was read.
+	 * @return bool Whether that worked.
 	 */
-	public static function keep( array $read ): void {
-		update_option( self::KEPT . get_current_user_id(), array( 'at' => time() ) + $read, false );
+	public static function keep( array $read ): bool {
+		// As JSON, which is plain letters: some older databases can't hold emoji.
+		$json = wp_json_encode( array( 'at' => time() ) + $read );
+		self::forget();
+		return $json && add_option( self::KEPT . get_current_user_id(), $json, '', false );
 	}
 
 	/**
 	 * What this person read last, for a day.
 	 */
 	public static function kept(): ?array {
-		$kept = get_current_user_id() ? get_option( self::KEPT . get_current_user_id() ) : null;
+		$kept = get_current_user_id() ? json_decode( (string) get_option( self::KEPT . get_current_user_id() ), true ) : null;
 		return is_array( $kept ) && isset( $kept['items'], $kept['at'] ) && $kept['at'] > time() - DAY_IN_SECONDS ? $kept : null;
 	}
 

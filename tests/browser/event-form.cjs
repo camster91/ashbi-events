@@ -26,6 +26,25 @@ run( async ( browser ) => {
 	await axe( page, 'form', { include: [ [ '.ashbev-admin' ] ], exclude: [ [ '.wp-editor-wrap' ] ] } );
 	await shot( page, 'form-phone' );
 
+	// A photo too big for the site is caught before anything's sent.
+	await page.evaluate( () => {
+		const files = new DataTransfer();
+		files.items.add( new File( [ new Uint8Array( window.ashbevForm.max + 1 ) ], 'big.jpg', { type: 'image/jpeg' } ) );
+		const input = document.querySelector( '#ashbev-photo' );
+		input.files = files.files;
+		input.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+	} );
+	ok( ( await page.evaluate( () => document.querySelector( '#ashbev-photo' ).validationMessage ) ).includes( 'too big' ), 'a photo too big' );
+	await page.evaluate( () => {
+		const input = document.querySelector( '#ashbev-photo' );
+		input.value = '';
+		input.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+	} );
+	ok( await page.evaluate( () => document.querySelector( '#ashbev-photo' ).validity.valid ), 'and it can be taken off' );
+	// What PHP does when it slips through: everything that was sent is gone.
+	const empty = await page.request.post( form );
+	ok( ( await empty.text() ).includes( 'photo is too big' ), 'says why' );
+
 	// A weekly event. The weekday follows the day picked.
 	await page.fill( '[name="ashbev[name]"]', 'Open <5 night' );
 	await page.fill( '[name="ashbev[start_date]"]', '2035-03-02' ); // A Friday.

@@ -126,6 +126,15 @@ same( array( $b, $a ), $found( array() ), 'restored' );
 wp_delete_post( $a, true );
 same( 0, count( rows( $a ) ), 'deleted for good' );
 
+// A series that becomes a one-off: a date someone moved stays where they put it.
+fresh();
+at( '2027-01-01 12:00' );
+$id  = event( array( 'start' => '2027-01-05 10:00', 'end' => '2027-01-05 11:00', 'rule' => array( 'freq' => 'weekly', 'interval' => 1, 'days' => array( 2 ), 'count' => 4 ) ) );
+$own = rows( $id )[2];
+Ashbi\Events\Dates\Store::edit_date( $own->id, array( 'start' => '2027-01-21 15:00', 'end' => '2027-01-21 16:00' ) );
+meta( $id, array( 'rule' => array( 'freq' => 'none' ) ) );
+same( array( '2027-01-05 10:00', '2027-01-21 15:00' ), col( $id, 'start_local' ), 'the moved date keeps its own day' );
+
 // Two saves at once, from two processes (Review Focus 4).
 $id = event( array( 'start' => '2027-01-01 19:00', 'end' => '2027-01-01 22:00' ) );
 update_post_meta( $id, '_ashbev_rule', array( 'freq' => 'daily', 'count' => 300 ) );

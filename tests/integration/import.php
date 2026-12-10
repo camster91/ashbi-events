@@ -60,6 +60,23 @@ has( 'CSV', $refused( "PK\x03\x04 a workbook" ) );
 has( 'empty', $refused( '' ) );
 has( 'column called "name"', $refused( "a,b\n1,2" ) );
 
+// Old files with accents in older letters, and emoji, make it to the preview.
+foreach ( array( "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:l\nSUMMARY:Caf\xe9 night\nDTSTART:20270601T100000\nEND:VEVENT\nEND:VCALENDAR" => "Caf\u{e9} night", "Name,Start\nParty \u{1F389},2027-06-01" => "Party \u{1F389}" ) as $file => $name ) {
+	$read = Importer::read( $file );
+	same( true, Importer::keep( $read ) );
+	same( $name, Importer::kept()['items'][0]['name'] );
+	same( 1, Importer::run( Importer::kept()['items'], 0 )['added'] );
+}
+Importer::forget();
+// When it can't be remembered, we hear about it.
+$stop = static function () { $GLOBALS['wpdb']->suppress_errors(); return 'SELECT broken'; };
+add_filter( 'query', $stop );
+$kept = Importer::keep( $read );
+remove_filter( 'query', $stop );
+$GLOBALS['wpdb']->suppress_errors( false );
+wp_cache_flush();
+same( false, $kept );
+
 // Old events can be left out.
 $read = Importer::read( "Name,Start\nOld,2026-01-01\nNew,2027-06-01" );
 same( array( 'New' ), array_column( Importer::coming( $read['items'] ), 'name' ) );

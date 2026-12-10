@@ -7,6 +7,7 @@
 
 # Development folders.
 /tests
+/browser-results
 /docs
 /design
 /scripts

@@ -41,12 +41,7 @@ final class CsvReader {
 	 * @return array{items:array<int,array>,warnings:string[]}
 	 */
 	public static function read( string $csv, bool $day_first = false ): array {
-		$csv = (string) preg_replace( '/^\xEF\xBB\xBF/', '', $csv );
-		if ( ! preg_match( '//u', $csv ) ) {
-			// Older Excel.
-			$csv = function_exists( 'mb_convert_encoding' ) ? mb_convert_encoding( $csv, 'UTF-8', 'Windows-1252' ) : (string) iconv( 'Windows-1252', 'UTF-8//IGNORE', $csv );
-		}
-		$rows = self::rows( $csv );
+		$rows = self::rows( Text::utf8( $csv ) );
 		$head = array_map( static fn( $cell ): string => strtolower( trim( (string) $cell ) ), $rows[0] ?? array() );
 
 		$at = array();

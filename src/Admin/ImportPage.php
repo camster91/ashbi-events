@@ -57,7 +57,10 @@ final class ImportPage {
 				self::$wrong = $read->get_error_message();
 				return;
 			}
-			Importer::keep( $read );
+			if ( ! Importer::keep( $read ) ) {
+				self::$wrong = __( 'We read your file, but your site couldn\'t hold on to it. Try again, or export fewer events.', 'ashbi-events' );
+				return;
+			}
 		}
 		wp_safe_redirect( Menu::url( self::PAGE ) );
 		exit;

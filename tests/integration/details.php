@@ -15,6 +15,7 @@ $when = static function ( string $start, string $end, string $all_day = '' ): st
 	return Details::when( rows( event( array( 'start' => $start, 'end' => $end, 'all_day' => $all_day ) ) )[0] );
 };
 same( 'Fri, Jan 8, 7:00 pm – 10:00 pm', $when( '2027-01-08 19:00', '2027-01-08 22:00' ), 'same day' );
+same( 'Fri, Jan 8, 6:00 pm – Sat, Jan 9, 12:00 pm', $when( '2027-01-08 18:00', '2027-01-09 12:00' ), 'until the next day names both' );
 same( 'Fri, Jan 8, 10:00 pm – 2:00 am', $when( '2027-01-08 22:00', '2027-01-09 02:00' ), 'overnight names one day' );
 same( 'Fri, Jan 8, 7:00 pm – Sun, Jan 10, 5:00 pm', $when( '2027-01-08 19:00', '2027-01-10 17:00' ), 'several days with times' );
 same( 'Fri, Jan 8', $when( '2027-01-08 00:00', '2027-01-08 00:00', '1' ), 'all day' );

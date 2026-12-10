@@ -220,12 +220,13 @@ final class Details {
 	}
 
 	/**
-	 * Does it end in the early hours of the next day?
+	 * Does it run on into the next day, as a night out does? More than twelve hours is two days.
 	 *
 	 * @param object $row Date.
 	 */
 	public static function overnight( object $row ): bool {
 		return ! $row->all_day
+			&& Sync::clock( $row->end_local ) <= Sync::clock( $row->start_local )->modify( '+12 hours' )
 			&& substr( $row->end_local, 11 ) < substr( $row->start_local, 11 )
 			&& Sync::clock( $row->start_local )->modify( '+1 day' )->format( 'Y-m-d' ) === substr( $row->end_local, 0, 10 );
 	}

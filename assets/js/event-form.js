@@ -84,6 +84,16 @@
 		}
 	} );
 
+	// A photo too big for the site would take everything that's been typed down with it.
+	var file = form.querySelector( '#ashbev-photo' );
+	if ( file ) {
+		file.addEventListener( 'change', function () {
+			var big = file.files[ 0 ] && file.files[ 0 ].size > Number( words.max );
+			file.setCustomValidity( big ? words.big : '' );
+			file.reportValidity();
+		} );
+	}
+
 	// One blank date to pick, and a button for more.
 	var dates = form.querySelector( '[data-ashbev-dates]' );
 	if ( dates ) {
