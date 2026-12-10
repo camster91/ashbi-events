@@ -49,6 +49,7 @@ final class Menu {
 		add_submenu_page( self::TOP, $events, __( 'All events', 'ashbi-events' ), Access::CAP, self::TOP, array( EventList::class, 'screen' ) );
 		$form = add_submenu_page( self::TOP, __( 'Event', 'ashbi-events' ), __( 'Add event', 'ashbi-events' ), Access::CAP, EventForm::PAGE, array( EventForm::class, 'screen' ) );
 		add_action( "load-$form", array( EventForm::class, 'load' ) );
+		add_submenu_page( self::TOP, __( 'Design', 'ashbi-events' ), __( 'Design', 'ashbi-events' ), Access::CAP, Studio::PAGE, array( Studio::class, 'screen' ) );
 		add_submenu_page( self::TOP, __( 'Event categories', 'ashbi-events' ), __( 'Categories', 'ashbi-events' ), Access::CAP, 'edit-tags.php?taxonomy=' . Type::CATEGORY . '&post_type=' . Type::POST );
 		$import = add_submenu_page( self::TOP, __( 'Import events', 'ashbi-events' ), __( 'Import', 'ashbi-events' ), Access::CAP, ImportPage::PAGE, array( ImportPage::class, 'screen' ) );
 		add_action( "load-$import", array( ImportPage::class, 'load' ) );
@@ -102,6 +103,9 @@ final class Menu {
 			'untrash'   => __( 'Put back.', 'ashbi-events' ),
 			'delete'    => __( 'Deleted for good.', 'ashbi-events' ),
 			'publish'   => __( 'Published.', 'ashbi-events' ),
+			'page'      => __( 'Your Events page is ready to look at.', 'ashbi-events' ),
+			'page_live' => __( 'Your Events page is live.', 'ashbi-events' ),
+			'match'     => __( 'Event pages have your design now.', 'ashbi-events' ),
 			'none'      => __( 'Pick at least one event first.', 'ashbi-events' ),
 			'failed'    => __( 'That didn\'t work. Reload this page, then try again.', 'ashbi-events' ),
 		);
@@ -114,6 +118,9 @@ final class Menu {
 			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( $id ) ), esc_html__( 'See it', 'ashbi-events' ) );
 		}
 		$kind = in_array( $said, array( 'none', 'failed' ), true ) ? 'warning' : 'success';
+		if ( 'page_live' === $said && QuickStart::page() ) {
+			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( QuickStart::page() ) ), esc_html__( 'See it', 'ashbi-events' ) );
+		}
 		return sprintf( '<div class="notice inline notice-%s" role="status"><p>%s%s</p></div>', $kind, esc_html( $messages[ $said ] ), $link );
 	}
 }

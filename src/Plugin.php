@@ -34,6 +34,8 @@ final class Plugin {
 			Admin\Menu::register();
 			Admin\EventList::register();
 			Admin\EventForm::register();
+			Admin\Studio::register();
+			Admin\QuickStart::register();
 		}
 	}
 }

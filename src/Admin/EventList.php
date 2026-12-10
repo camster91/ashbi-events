@@ -70,7 +70,8 @@ final class EventList {
 			return self::welcome();
 		}
 
-		$html = '<nav class="ashbev-studio__tabs" aria-label="' . esc_attr__( 'Events to show', 'ashbi-events' ) . '">';
+		$html  = '' === $tab && QuickStart::waiting() ? QuickStart::panel() : '';
+		$html .= '<nav class="ashbev-studio__tabs" aria-label="' . esc_attr__( 'Events to show', 'ashbi-events' ) . '">';
 		foreach ( $tabs as $key => $label ) {
 			$html .= sprintf( '<a href="%s"%s>%s</a>', esc_url( Menu::url( Menu::TOP, $key ? array( 'tab' => $key ) : array() ) ), $key === $tab ? ' aria-current="page"' : '', esc_html( $label ) );
 		}

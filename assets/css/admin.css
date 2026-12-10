@@ -316,3 +316,23 @@
 	height: 12px;
 	width: 100%;
 }
+
+.ashbev-panel--row {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 20px;
+	justify-content: space-between;
+	padding: 12px 20px;
+}
+
+.ashbev-panel--row p {
+	flex: 1 1 260px;
+	margin: 0;
+}
+
+.ashbev-panel__do {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
