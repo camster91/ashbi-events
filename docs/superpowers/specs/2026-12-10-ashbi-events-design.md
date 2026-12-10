@@ -55,7 +55,7 @@ An event has: name, when, repeats, where, photo, description, category, and **Ho
 - **When:** start, end, or all day. Times use the site's time zone.
 - **Where:** a place and address, or "Online" with a link. Addresses get a "Directions" link; nothing from a map service loads on the page. If people book, only they see the online link.
 - **The list** opens on upcoming dates, soonest first. Each has Edit, Duplicate and Cancel.
-- **"Events manager" role:** can add events and see guests, and nothing else. Editors and administrators can too.
+- **"Events manager" role:** can add events and photos, set ticket prices, see guests and check them in. It can't edit pages, change the design or refund. Editors and administrators can do all of it too. The plugin must let this role into wp-admin, because WooCommerce normally turns such users away.
 
 ### Repeats
 
@@ -63,7 +63,9 @@ An event has: name, when, repeats, where, photo, description, category, and **Ho
 - A 7 pm event stays at 7 pm when the clocks change.
 - Every date is a row in a table, with an ID that never changes. Guests and tickets belong to a date, not to the event. Dates are made 24 months ahead and topped up daily. Past dates are kept.
 - **Editing a repeating event** asks: "Just this date" or "All upcoming dates". One date can have its own time, place or capacity, or be cancelled. Those hand-made changes survive a later edit to all dates.
-- **If a new rule would remove a date that has guests,** that date stays, and the owner sees a list: "3 dates have guests. Keep or cancel each one." Nothing is emailed until they choose.
+- **If a new rule changes dates that have guests** (say Tuesdays become Wednesdays), the owner sees a list before saving. Each date is paired with the next new date in the same week, month or year, and the choices are **Move guests** (suggested), **Keep the old date** or **Cancel it**. Dates with no guests just follow the rule, unless they were edited by hand.
+- **Nothing is emailed without asking.** Saving a change that matters to guests asks "Email 14 guests about this?" with Send and Don't send.
+- **Once people have booked,** "How people join" can't change and the event can't be deleted until its upcoming dates are cancelled. Lowering the capacity below the number booked keeps everyone and shows "Full".
 
 ### Showing events
 
@@ -79,14 +81,14 @@ One block and one shortcode, `[ashbi_events]`, with a Studio preview:
 
 Three ways, so any AI tool or theme can draw the card and the plugin keeps it current:
 
-1. **"Events, your design" block.** It repeats whatever ordinary blocks are put inside it, once per date. Headings, text, images and buttons inside connect to event details through WordPress's block bindings.
+1. **"Events, your design" block.** It repeats whatever blocks are put inside it, once per date. An **Event detail** block inside it shows any one detail as text, a heading, a photo or a button, picked from a list, so it works on every WordPress version we support. WordPress's block bindings work too, for AI tools that use them. It comes with a few ready-made designs to start from.
 2. **Shortcode with a pattern,** for page builders and hand-written HTML:
-   `[ashbi_events]<article><h3>{name}</h3><p>{when}</p><a href="{link}">Details</a></article>[/ashbi_events]`
+   `[ashbi_events_design]<article><h3>{name}</h3><p>{when}</p><a href="{link}">Details</a></article>[/ashbi_events_design]`
 3. **Single details,** such as `[ashbi_event id="12" show="when"]`.
 
 Details offered to all three: name, when, date, time, place, price, spots left, photo, summary, link and join link. Every value is escaped for where it's used, and the pattern's HTML is limited to what WordPress allows in posts.
 
-**AI assistants (optional):** on WordPress 6.9 and up, the plugin registers abilities to list events, draft an event and cancel a date, each needing the same permission as doing it by hand. New events are always drafts. Nothing depends on this.
+**AI assistants (optional):** on WordPress 6.9 and up, the plugin registers abilities to list events, draft an event and cancel a date, each needing the same permission as doing it by hand. New events are always drafts, and cancelling never emails anyone by itself. An outside assistant also needs WordPress's own connector plugin. Nothing depends on this.
 
 ### Calendar files and import
 
@@ -100,9 +102,9 @@ Details offered to all three: name, when, date, time, place, price, spots left, 
 - **The form:** name, email, how many people (up to 10), and one optional question the owner writes. No account needed.
 - **Capacity** is per date and checked under a lock at the moment of booking. "Spots left" on the page is only a guide, because pages may be cached.
 - **Waiting list:** when a date is full, people can join it. When places open, the first group in line that fits gets them automatically and is emailed.
-- **Spam:** a hidden field, a minimum fill time and a limit per visitor. No outside service. The form must work on cached pages.
+- **Spam:** a hidden field, a minimum fill time (when JavaScript is on) and a limit per visitor. No outside service. The form must work on cached pages and without JavaScript.
 - **Emails:** booked, waiting, got a place, reminder (one day before, can be turned off), date changed, date cancelled. They're sent in small batches through WordPress, so any mail plugin works. Each has a calendar file and a private link to see or cancel the booking. Wording can be edited.
-- **Guest list:** search, add by hand, remove, download, and check in. Each booking's private page shows a QR code, made on the site. Scanned by signed-in staff, that page shows a Check in button, and warns if it's already used.
+- **Guest list:** search, add by hand, remove, download, and check in. Each booking's private page shows a QR code, made on the site. Scanned by signed-in staff, that page shows a Check in button, and warns if it's already used. Emails link to the page instead of holding the code, because Gmail blocks some images.
 - **Privacy:** works with WordPress's export and erase tools. Guest details are deleted 12 months after the date (adjustable).
 
 ## Stage 3: Tickets
@@ -110,9 +112,10 @@ Details offered to all three: name, when, date, time, place, price, spots left, 
 Appears only when WooCommerce is on.
 
 - **Ticket types** per event, such as Adult and Child: name, price, and an optional limit. The date's capacity covers all types together. RSVP and tickets don't mix on one event.
+- **Ticket buyers are guests too:** same guest list, emails, private page and privacy rules as RSVPs, with one name per order. Stage 2's guest table must be ready for both.
 - **Buying:** pick a date and how many, then WooCommerce's own cart and checkout (old and new style). WooCommerce handles payment, tax and receipts. Sales close when the date starts.
-- **Counting seats:** the plugin counts them, because WooCommerce keeps one stock number per product and can't count each date. A basket holds nothing. An order waiting for payment holds its seats for WooCommerce's own hold time; bank-transfer orders hold them until the owner decides.
-- **Tickets** are issued once the order is paid, one QR code per seat, in the order email and on the order page.
+- **Counting seats:** the plugin counts them, because WooCommerce keeps one stock number per product and can't count each date. A basket holds nothing. An order waiting for payment holds its seats for WooCommerce's hold time, or 60 minutes if that's blank (the plugin frees them itself); bank-transfer orders hold them until the owner decides.
+- **Tickets** are issued once the order is paid, one QR code per seat, linked from the order email and shown on the order page. Cash-on-delivery orders get tickets marked "Pay at the door".
 - **Refunds:** refunding in WooCommerce cancels those tickets and frees the seats. A refund that doesn't say which tickets asks the owner.
 - **Paid too late:** if a payment lands after its seats were released and the date is now full, no ticket is issued and the owner is told to refund or add a seat.
 - **Cancelling a date** emails ticket holders and lists the orders to refund. It refunds nothing itself.
