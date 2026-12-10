@@ -29,7 +29,8 @@ run( async ( browser ) => {
 	// A photo too big for the site is caught before anything's sent.
 	await page.evaluate( () => {
 		const files = new DataTransfer();
-		files.items.add( new File( [ new Uint8Array( window.ashbevForm.max + 1 ) ], 'big.jpg', { type: 'image/jpeg' } ) );
+		window.ashbevForm.max = '1000'; // Real limits can be a gigabyte.
+		files.items.add( new File( [ new Uint8Array( 1001 ) ], 'big.jpg', { type: 'image/jpeg' } ) );
 		const input = document.querySelector( '#ashbev-photo' );
 		input.files = files.files;
 		input.dispatchEvent( new Event( 'change', { bubbles: true } ) );
