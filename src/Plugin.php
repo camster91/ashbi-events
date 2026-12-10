@@ -21,7 +21,13 @@ final class Plugin {
 	 */
 	public static function boot(): void {
 		Event\Type::register();
+		Event\Access::register();
 		Dates\Sync::register();
 		Install::register();
+		if ( is_admin() ) {
+			Admin\Menu::register();
+			Admin\EventList::register();
+			Admin\EventForm::register();
+		}
 	}
 }

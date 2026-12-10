@@ -66,6 +66,9 @@ ok( max( col( $id, 'start_local' ) ) > '2028-01-01', 'a long-running event keeps
 Sync::top_up();
 ok( max( col( $id, 'start_local' ) ) > '2029-05-28', 'and is topped up in full' );
 
+// A repeating event that starts years from now still has dates.
+same( 3, count( rows( event( array( 'start' => '2035-03-02 19:00', 'end' => '2035-03-02 20:00', 'rule' => array( 'count' => 3 ) + $weekly ) ) ) ), 'far ahead' );
+
 // Clock changes, and the site's time zone changing (Review Focus 1).
 fresh( 'America/Toronto' );
 at( '2027-03-01 00:00' );

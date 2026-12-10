@@ -19,6 +19,9 @@ function fresh( string $zone = 'UTC' ): void {
 	foreach ( get_posts( array( 'post_type' => 'ashbev_event', 'post_status' => array( 'any', 'trash', 'auto-draft' ), 'numberposts' => -1, 'fields' => 'ids' ) ) as $id ) {
 		wp_delete_post( $id, true );
 	}
+	foreach ( get_terms( array( 'taxonomy' => 'ashbev_category', 'hide_empty' => false, 'fields' => 'ids' ) ) as $id ) {
+		wp_delete_term( $id, 'ashbev_category' );
+	}
 	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_dates" );
 	update_option( 'gmt_offset', '' );
 	update_option( 'timezone_string', $zone );

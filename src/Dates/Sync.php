@@ -112,7 +112,7 @@ final class Sync {
 		}
 		$wanted = array_map(
 			static fn( \DateTimeImmutable $at ) => $at->format( 'Y-m-d H:i' ),
-			$when['rule']->starts( self::clock( $when['start'] ), self::clock( $now )->modify( self::AHEAD ), $from )
+			$when['rule']->starts( self::clock( $when['start'] ), self::clock( max( $now, $when['start'] ) )->modify( self::AHEAD ), $from )
 		);
 		$wanted = array_values( array_filter( $wanted, static fn( string $slot ) => ! in_array( substr( $slot, 0, 10 ), $past, true ) ) );
 

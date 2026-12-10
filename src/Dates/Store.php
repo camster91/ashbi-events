@@ -66,7 +66,7 @@ final class Store {
 	 * Dates to show, soonest first. With 'past', the ones that have ended, latest first.
 	 *
 	 * @param array $args from and to (UTC, 'Y-m-d H:i:s'), category (slugs, comma between), search, event_id, past,
-	 *                    any_status, limit, offset.
+	 *                    any_status, status (a list), limit, offset.
 	 * @return object[]
 	 */
 	public static function find( array $args ): array {
@@ -101,10 +101,13 @@ final class Store {
 		$table = self::table();
 		$where = array( $wpdb->prepare( 'p.post_type = %s', Type::POST ) );
 
-		if ( empty( $args['any_status'] ) ) {
+		if ( empty( $args['any_status'] ) && empty( $args['status'] ) ) {
 			$where[] = "p.post_status = 'publish' AND p.post_password = ''";
-		} else {
-			$where[] = $wpdb->prepare( 'p.post_status IN (' . implode( ',', array_fill( 0, count( self::STATUSES ), '%s' ) ) . ')', self::STATUSES );
+		} elseif ( empty( $args['status'] ) ) {
+			$args['status'] = self::STATUSES;
+		}
+		if ( ! empty( $args['status'] ) ) {
+			$where[] = $wpdb->prepare( 'p.post_status IN (' . implode( ',', array_fill( 0, count( $args['status'] ), '%s' ) ) . ')', $args['status'] );
 		}
 
 		if ( isset( $args['from'] ) ) {

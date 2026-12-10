@@ -56,11 +56,12 @@ final class Install {
 	 * Set this site up if it hasn't been set up for this version.
 	 */
 	public static function maybe_upgrade(): void {
-		if ( ASHBEV_VERSION === get_option( 'ashbev_version' ) ) {
-			return;
+		if ( ASHBEV_VERSION !== get_option( 'ashbev_version' ) ) {
+			self::set_up();
+			update_option( 'ashbev_version', ASHBEV_VERSION, true );
+		} elseif ( Event\Type::slug() !== get_option( 'ashbev_slug' ) ) {
+			self::refresh_addresses();
 		}
-		self::set_up();
-		update_option( 'ashbev_version', ASHBEV_VERSION, true );
 	}
 
 	/**
@@ -71,6 +72,15 @@ final class Install {
 		if ( ! wp_next_scheduled( Dates\Sync::HOOK ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', Dates\Sync::HOOK );
 		}
+		Event\Access::add();
+		self::refresh_addresses();
+	}
+
+	/**
+	 * Make event addresses work.
+	 */
+	private static function refresh_addresses(): void {
 		flush_rewrite_rules( false );
+		update_option( 'ashbev_slug', Event\Type::slug(), true );
 	}
 }

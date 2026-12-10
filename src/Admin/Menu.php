@@ -1,0 +1,117 @@
+<?php
+/**
+ * The Events menu.
+ *
+ * @package AshbiEvents
+ */
+
+declare( strict_types=1 );
+
+namespace Ashbi\Events\Admin;
+
+use Ashbi\Events\Event\Access;
+use Ashbi\Events\Event\Type;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Puts our screens in the menu.
+ */
+final class Menu {
+
+	public const TOP = 'ashbev-events';
+
+	/**
+	 * Hook in.
+	 */
+	public static function register(): void {
+		add_action( 'admin_menu', array( self::class, 'add' ) );
+		add_filter( 'parent_file', array( self::class, 'parent' ) );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'styles' ) );
+	}
+
+	/**
+	 * The address of one of our screens.
+	 *
+	 * @param string $page Screen.
+	 * @param array  $args More for the address.
+	 */
+	public static function url( string $page, array $args = array() ): string {
+		return add_query_arg( array( 'page' => $page ) + $args, admin_url( 'admin.php' ) );
+	}
+
+	/**
+	 * Add the menu.
+	 */
+	public static function add(): void {
+		$events = __( 'Events', 'ashbi-events' );
+		add_menu_page( $events, $events, Access::CAP, self::TOP, array( EventList::class, 'screen' ), 'dashicons-calendar-alt', 26 );
+		add_submenu_page( self::TOP, $events, __( 'All events', 'ashbi-events' ), Access::CAP, self::TOP, array( EventList::class, 'screen' ) );
+		$form = add_submenu_page( self::TOP, __( 'Event', 'ashbi-events' ), __( 'Add event', 'ashbi-events' ), Access::CAP, EventForm::PAGE, array( EventForm::class, 'screen' ) );
+		add_action( "load-$form", array( EventForm::class, 'load' ) );
+		add_submenu_page( self::TOP, __( 'Event categories', 'ashbi-events' ), __( 'Categories', 'ashbi-events' ), Access::CAP, 'edit-tags.php?taxonomy=' . Type::CATEGORY . '&post_type=' . Type::POST );
+	}
+
+	/**
+	 * Keep our menu open on the categories screen.
+	 *
+	 * @param string $file Menu.
+	 */
+	public static function parent( $file ) {
+		$screen = get_current_screen();
+		return $screen && Type::CATEGORY === $screen->taxonomy ? self::TOP : $file;
+	}
+
+	/**
+	 * Is this one of our screens?
+	 *
+	 * @param string $hook Screen.
+	 */
+	public static function ours( string $hook ): bool {
+		return str_contains( $hook, '_page_ashbev-' );
+	}
+
+	/**
+	 * Our styles, on our screens.
+	 *
+	 * @param string $hook Screen.
+	 */
+	public static function styles( $hook ): void {
+		if ( ! self::ours( (string) $hook ) ) {
+			return;
+		}
+		wp_enqueue_style( 'ashbev-ui-admin', ASHBEV_URL . 'assets/ashbi-ui/admin.css', array(), ASHBEV_VERSION );
+		wp_enqueue_style( 'ashbev-admin', ASHBEV_URL . 'assets/css/admin.css', array( 'ashbev-ui-admin' ), ASHBEV_VERSION );
+	}
+
+	/**
+	 * What just happened, said at the top of a screen. Messages are kept here so nobody can put their own in a link.
+	 */
+	public static function notice(): string {
+		$said     = isset( $_GET['ashbev_said'] ) && is_string( $_GET['ashbev_said'] ) ? sanitize_key( $_GET['ashbev_said'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks a message.
+		$messages = array(
+			'published' => __( 'Your event is live.', 'ashbi-events' ),
+			'draft'     => __( 'Saved as a draft. Only people who look after events can see it.', 'ashbi-events' ),
+			'date'      => __( 'That date is saved. The other dates are as they were.', 'ashbi-events' ),
+			'copied'    => __( 'Here\'s your copy. Change what\'s different, then publish.', 'ashbi-events' ),
+			'cancel'    => __( 'That date is cancelled. It stays on your site, marked "Cancelled".', 'ashbi-events' ),
+			'restore'   => __( 'That date is back on.', 'ashbi-events' ),
+			'trash'     => __( 'Moved to the bin. You can put it back from the Bin tab.', 'ashbi-events' ),
+			'untrash'   => __( 'Put back.', 'ashbi-events' ),
+			'delete'    => __( 'Deleted for good.', 'ashbi-events' ),
+			'publish'   => __( 'Published.', 'ashbi-events' ),
+			'none'      => __( 'Pick at least one event first.', 'ashbi-events' ),
+			'failed'    => __( 'That didn\'t work. Reload this page, then try again.', 'ashbi-events' ),
+		);
+		if ( ! isset( $messages[ $said ] ) ) {
+			return '';
+		}
+		$link = '';
+		$id   = isset( $_GET['ashbev_seen'] ) && is_scalar( $_GET['ashbev_seen'] ) ? absint( $_GET['ashbev_seen'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only makes a link.
+		if ( 'published' === $said && Type::POST === get_post_type( $id ) ) {
+			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( $id ) ), esc_html__( 'See it', 'ashbi-events' ) );
+		}
+		$kind = in_array( $said, array( 'none', 'failed' ), true ) ? 'warning' : 'success';
+		return sprintf( '<div class="notice inline notice-%s" role="status"><p>%s%s</p></div>', $kind, esc_html( $messages[ $said ] ), $link );
+	}
+}
