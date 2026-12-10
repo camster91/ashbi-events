@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Ashbi\Events\Display;
 
+use Ashbi\Events\Calendar\Feed;
 use Ashbi\Events\Dates\Store;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
@@ -21,13 +22,14 @@ defined( 'ABSPATH' ) || exit;
 final class Listing {
 
 	private const DEFAULTS = array(
-		'layout'   => 'list',
-		'limit'    => '12',
-		'category' => '',
-		'filters'  => 'hide',
-		'search'   => 'hide',
-		'past'     => 'hide',
-		'heading'  => '',
+		'layout'    => 'list',
+		'limit'     => '12',
+		'category'  => '',
+		'filters'   => 'hide',
+		'search'    => 'hide',
+		'past'      => 'hide',
+		'subscribe' => 'hide',
+		'heading'   => '',
 	);
 
 	/**
@@ -188,13 +190,14 @@ final class Listing {
 		}
 
 		return sprintf(
-			'<section id="%s" aria-label="%s" %s>%s%s%s</section>',
+			'<section id="%s" aria-label="%s" %s>%s%s%s%s</section>',
 			esc_attr( $this->id() ),
 			'' === $head ? esc_attr__( 'Events', 'ashbi-events' ) : esc_attr( $head ),
 			Style::wrapper( $this->atts, 'ashbev-list ashbev-list--' . $this->atts['layout'] ),
 			'' === $head ? '' : '<h2 class="ashbev-list__heading">' . esc_html( $head ) . '</h2>',
 			$this->bar( $past ),
-			$body
+			$body,
+			$this->on( 'subscribe' ) ? sprintf( '<p class="ashbev-list__subscribe"><a href="%s" rel="nofollow">%s</a></p>', esc_url( Feed::subscribe_url(), array( 'webcal' ) ), esc_html__( 'Subscribe in your calendar', 'ashbi-events' ) ) : ''
 		);
 	}
 

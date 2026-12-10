@@ -15,6 +15,7 @@
 		"filters": { "type": "boolean", "default": false },
 		"search": { "type": "boolean", "default": false },
 		"past": { "type": "boolean", "default": false },
+		"subscribe": { "type": "boolean", "default": false },
 		"heading": { "type": "string", "default": "" },
 		"columns": { "type": "number", "default": 3 },
 		"look": { "type": "string", "default": "minimal" },

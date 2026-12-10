@@ -91,7 +91,7 @@ final class Blocks {
 	 */
 	public static function events( $attributes ): string {
 		$atts = array_filter( is_array( $attributes ) ? $attributes : array(), 'is_scalar' );
-		foreach ( array( 'filters', 'search', 'past' ) as $key ) {
+		foreach ( array( 'filters', 'search', 'past', 'subscribe' ) as $key ) {
 			$atts[ $key ] = empty( $atts[ $key ] ) ? 'hide' : 'show';
 		}
 		return sprintf( '<div %s>%s</div>', get_block_wrapper_attributes(), Listing::render( $atts ) );

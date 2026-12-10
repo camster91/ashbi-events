@@ -118,6 +118,9 @@ foreach ( array( '2031-01', '2025-12', '2027-13', 'x', '2027-1' ) as $bad ) {
 	has( 'January 2027', draw( array( 'layout' => 'month' ), array( 'ashbev_month' => $bad ) ), "month $bad" );
 }
 
+has( 'webcal://', draw( array( 'subscribe' => 'show' ) ) );
+lacks( 'webcal:', draw() );
+
 // The block and the shortcode are the same thing.
 Listing::restart();
 $short = do_shortcode( '[ashbi_events layout="cards" look="bold" limit="3"]' );

@@ -67,7 +67,8 @@
 						on.text( 'heading', __( 'Heading (optional)', 'ashbi-events' ) ),
 						on.toggle( 'filters', __( 'Category buttons', 'ashbi-events' ), { help: __( 'They show once you have two categories.', 'ashbi-events' ) } ),
 						on.toggle( 'search', __( 'Search box', 'ashbi-events' ) ),
-						a.layout !== 'month' && on.toggle( 'past', __( 'Link to past events', 'ashbi-events' ) )
+						a.layout !== 'month' && on.toggle( 'past', __( 'Link to past events', 'ashbi-events' ) ),
+						on.toggle( 'subscribe', __( 'Link to subscribe in a calendar', 'ashbi-events' ) )
 					),
 					el( c.PanelBody, { title: __( 'Design', 'ashbi-events' ) },
 						on.select( 'look', __( 'Look', 'ashbi-events' ), options( data.looks ) ),

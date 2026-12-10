@@ -27,6 +27,8 @@ final class Plugin {
 		Display\Listing::register();
 		Display\Design::register();
 		Display\Blocks::register();
+		Display\EventPage::register();
+		Calendar\Feed::register();
 		Install::register();
 		if ( is_admin() ) {
 			Admin\Menu::register();
