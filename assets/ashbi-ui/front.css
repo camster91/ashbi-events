@@ -1,0 +1,595 @@
+/*!
+ * Ashbi UI kit: front end (1.2.0)
+ * Shared look for every free Ashbi plugin. Built for one plugin with the
+ * "ashbev" prefix, so two Ashbi plugins on one site never clash.
+ *
+ * Rules: inherit the theme's font and text color, add one accent, keep
+ * every selector inside :where() so a theme can override with one rule.
+ */
+
+/* ---- Tokens ---------------------------------------------------------- */
+:where(.ashbev-ui) {
+	--ashbev-accent: #2457ff;
+	--ashbev-accent-ink: #ffffff;
+	--ashbev-radius: 12px;
+	--ashbev-radius-lg: 16px;
+	--ashbev-pill: 999px;
+	--ashbev-gap: clamp(16px, 2.5vw, 24px);
+	--ashbev-pad: clamp(16px, 3vw, 24px);
+	--ashbev-cols: 3;
+	--ashbev-cols-now: var(--ashbev-cols);
+	--ashbev-surface: color-mix(in srgb, currentColor 4%, transparent);
+	--ashbev-border: color-mix(in srgb, currentColor 14%, transparent);
+	--ashbev-muted: color-mix(in srgb, currentColor 68%, transparent);
+	/* The text colour always contrasts with what is behind it. */
+	--ashbev-focus: currentColor;
+	--ashbev-card-bg: transparent;
+	--ashbev-card-image: none;
+	--ashbev-card-ink: inherit;
+	--ashbev-card-border: 1px solid var(--ashbev-border);
+	--ashbev-card-radius: var(--ashbev-radius);
+	--ashbev-card-shadow: none;
+	--ashbev-card-pad: var(--ashbev-pad);
+	--ashbev-quote-size: 1em;
+	--ashbev-pill-bg: transparent;
+	--ashbev-pill-border: 1px solid var(--ashbev-border);
+	box-sizing: border-box;
+	color: inherit;
+	font-family: inherit;
+}
+
+:where(.ashbev-ui) *,
+:where(.ashbev-ui) *::before,
+:where(.ashbev-ui) *::after {
+	box-sizing: inherit;
+}
+
+/* ---- Presets: shape and depth only, never fonts or text colors -------- */
+:where(.ashbev-ui[data-ashbev-look="editorial"]) {
+	--ashbev-card-border: 0;
+	--ashbev-card-radius: 0;
+	--ashbev-card-pad: 18px 0 0;
+	--ashbev-quote-size: 1.25em;
+	--ashbev-pill-border: 0;
+}
+
+:where(.ashbev-ui[data-ashbev-look="bold"]) {
+	--ashbev-card-bg: var(--ashbev-accent);
+	--ashbev-card-ink: var(--ashbev-accent-ink);
+	--ashbev-card-border: 0;
+	--ashbev-card-radius: 18px;
+	--ashbev-pill-bg: var(--ashbev-surface);
+	--ashbev-pill-border: 1px solid transparent;
+}
+
+:where(.ashbev-ui[data-ashbev-look="glass"]) {
+	--ashbev-card-bg: color-mix(in srgb, Canvas 78%, transparent);
+	--ashbev-card-border: 1px solid color-mix(in srgb, Canvas 90%, transparent);
+	--ashbev-card-radius: 18px;
+	--ashbev-card-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 30px rgb(0 0 0 / 0.08);
+}
+
+/* Glow: the "AI product" look. A soft accent light around each card. */
+:where(.ashbev-ui[data-ashbev-look="glow"]) {
+	--ashbev-card-bg: Canvas;
+	/* The card is Canvas-based, so its text follows Canvas, not a dark page's light text. */
+	--ashbev-card-ink: CanvasText;
+	--ashbev-card-border: 1px solid color-mix(in srgb, var(--ashbev-accent) 35%, transparent);
+	--ashbev-card-radius: 16px;
+	--ashbev-card-shadow: 0 0 0 1px color-mix(in srgb, var(--ashbev-accent) 12%, transparent), 0 18px 50px -18px color-mix(in srgb, var(--ashbev-accent) 55%, transparent);
+	--ashbev-pill-border: 1px solid color-mix(in srgb, var(--ashbev-accent) 35%, transparent);
+}
+
+/* Brutal: thick ink outlines, a hard offset shadow, flat tinted fills. */
+:where(.ashbev-ui[data-ashbev-look="brutal"]) {
+	--ashbev-card-bg: color-mix(in srgb, var(--ashbev-accent) 14%, Canvas);
+	/* The card is Canvas-based, so its text follows Canvas, not a dark page's light text. */
+	--ashbev-card-ink: CanvasText;
+	--ashbev-card-border: 2px solid currentColor;
+	--ashbev-card-radius: 0;
+	--ashbev-card-shadow: 4px 4px 0 currentColor;
+	--ashbev-pill: 0;
+	--ashbev-pill-bg: Canvas;
+	--ashbev-pill-ink: CanvasText;
+	--ashbev-pill-border: 2px solid currentColor;
+}
+
+/* Aura: soft pastel accent light behind airy, round cards. */
+:where(.ashbev-ui[data-ashbev-look="aura"]) {
+	--ashbev-card-bg: color-mix(in srgb, var(--ashbev-accent) 8%, Canvas);
+	/* The card is Canvas-based, so its text follows Canvas, not a dark page's light text. */
+	--ashbev-card-ink: CanvasText;
+	--ashbev-card-image: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--ashbev-accent) 16%, Canvas), color-mix(in srgb, var(--ashbev-accent) 5%, Canvas) 70%);
+	--ashbev-card-border: 0;
+	--ashbev-card-radius: 24px;
+	--ashbev-card-shadow: 0 12px 40px -16px color-mix(in srgb, var(--ashbev-accent) 35%, transparent);
+	--ashbev-pill-bg: color-mix(in srgb, var(--ashbev-accent) 8%, Canvas);
+	--ashbev-pill-ink: CanvasText;
+	--ashbev-pill-border: 1px solid transparent;
+}
+
+/* ---- Theme: light inherits the page; dark and auto paint their own ---- */
+:where(.ashbev-ui[data-ashbev-theme="dark"]) {
+	color-scheme: dark;
+	color: #eceef2;
+	--ashbev-card-bg: rgb(255 255 255 / 0.04);
+}
+
+:where(.ashbev-ui[data-ashbev-theme="dark"][data-ashbev-look="glass"]) {
+	--ashbev-card-bg: rgb(255 255 255 / 0.07);
+	--ashbev-card-border: 1px solid rgb(255 255 255 / 0.14);
+	--ashbev-card-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+}
+
+:where(.ashbev-ui[data-ashbev-theme="dark"][data-ashbev-look="bold"]),
+:where(.ashbev-ui[data-ashbev-theme="dark"][data-ashbev-look="editorial"]) {
+	--ashbev-card-bg: transparent;
+}
+
+:where(.ashbev-ui[data-ashbev-theme="dark"][data-ashbev-look="bold"]) {
+	--ashbev-card-bg: var(--ashbev-accent);
+}
+
+:where(.ashbev-ui[data-ashbev-theme="dark"][data-ashbev-look="glow"]) {
+	--ashbev-card-bg: color-mix(in srgb, Canvas 8%, #0e0f14);
+	--ashbev-card-border: 1px solid color-mix(in srgb, var(--ashbev-accent) 45%, transparent);
+	--ashbev-card-shadow: 0 0 0 1px color-mix(in srgb, var(--ashbev-accent) 20%, transparent), 0 18px 60px -12px color-mix(in srgb, var(--ashbev-accent) 65%, transparent);
+}
+
+:where(.ashbev-ui[data-ashbev-theme="dark"][data-ashbev-look="brutal"]) {
+	--ashbev-card-bg: color-mix(in srgb, var(--ashbev-accent) 22%, Canvas);
+}
+
+:where(.ashbev-ui[data-ashbev-theme="dark"][data-ashbev-look="aura"]) {
+	--ashbev-card-bg: color-mix(in srgb, var(--ashbev-accent) 14%, #14151b);
+	--ashbev-card-image: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--ashbev-accent) 22%, #14151b), #14151b 70%);
+	--ashbev-card-shadow: 0 12px 40px -16px rgb(0 0 0 / 0.6);
+	--ashbev-pill-bg: color-mix(in srgb, var(--ashbev-accent) 14%, #14151b);
+}
+
+/* Auto on a dark system: the same cards as Dark, look by look. */
+@media (prefers-color-scheme: dark) {
+	:where(.ashbev-ui[data-ashbev-theme="auto"]) {
+		color-scheme: dark;
+		--ashbev-card-bg: rgb(255 255 255 / 0.04);
+	}
+
+	:where(.ashbev-ui[data-ashbev-theme="auto"][data-ashbev-look="glass"]) {
+		--ashbev-card-bg: rgb(255 255 255 / 0.07);
+		--ashbev-card-border: 1px solid rgb(255 255 255 / 0.14);
+		--ashbev-card-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+	}
+
+	:where(.ashbev-ui[data-ashbev-theme="auto"][data-ashbev-look="editorial"]) {
+		--ashbev-card-bg: transparent;
+	}
+
+	:where(.ashbev-ui[data-ashbev-theme="auto"][data-ashbev-look="bold"]) {
+		--ashbev-card-bg: var(--ashbev-accent);
+	}
+
+	:where(.ashbev-ui[data-ashbev-theme="auto"][data-ashbev-look="glow"]) {
+		--ashbev-card-bg: color-mix(in srgb, Canvas 8%, #0e0f14);
+		--ashbev-card-border: 1px solid color-mix(in srgb, var(--ashbev-accent) 45%, transparent);
+		--ashbev-card-shadow: 0 0 0 1px color-mix(in srgb, var(--ashbev-accent) 20%, transparent), 0 18px 60px -12px color-mix(in srgb, var(--ashbev-accent) 65%, transparent);
+	}
+
+	:where(.ashbev-ui[data-ashbev-theme="auto"][data-ashbev-look="brutal"]) {
+		--ashbev-card-bg: color-mix(in srgb, var(--ashbev-accent) 22%, Canvas);
+	}
+
+	:where(.ashbev-ui[data-ashbev-theme="auto"][data-ashbev-look="aura"]) {
+		--ashbev-card-bg: color-mix(in srgb, var(--ashbev-accent) 14%, #14151b);
+		--ashbev-card-image: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--ashbev-accent) 22%, #14151b), #14151b 70%);
+		--ashbev-card-shadow: 0 12px 40px -16px rgb(0 0 0 / 0.6);
+		--ashbev-pill-bg: color-mix(in srgb, var(--ashbev-accent) 14%, #14151b);
+	}
+}
+
+/* ---- Layouts ---------------------------------------------------------- */
+:where(.ashbev-layout-grid) {
+	display: grid;
+	gap: var(--ashbev-gap);
+	grid-template-columns: repeat(var(--ashbev-cols-now), minmax(0, 1fr));
+}
+
+:where(.ashbev-layout-masonry) {
+	column-count: var(--ashbev-cols-now);
+	column-gap: var(--ashbev-gap);
+}
+
+:where(.ashbev-layout-masonry) > * {
+	break-inside: avoid;
+	margin-block-end: var(--ashbev-gap);
+}
+
+:where(.ashbev-layout-bento) {
+	display: grid;
+	gap: var(--ashbev-gap);
+	grid-auto-flow: dense;
+	grid-auto-rows: minmax(160px, auto);
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+:where(.ashbev-layout-bento) > :nth-child(6n + 1) {
+	grid-column: span 2;
+	grid-row: span 2;
+}
+
+:where(.ashbev-layout-bento) > :nth-child(6n + 2),
+:where(.ashbev-layout-bento) > :nth-child(6n + 5) {
+	grid-column: span 2;
+}
+
+:where(.ashbev-layout-slider) {
+	display: flex;
+	gap: var(--ashbev-gap);
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	padding-block-end: 8px;
+	scroll-snap-type: x mandatory;
+}
+
+:where(.ashbev-layout-slider) > * {
+	flex: 0 0 min(320px, 85%);
+	scroll-snap-align: start;
+}
+
+:where(.ashbev-layout-list) {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--ashbev-gap) / 2);
+}
+
+@media (max-width: 1024px) {
+	:where(.ashbev-ui) {
+		--ashbev-cols-now: min(var(--ashbev-cols), 2);
+	}
+
+	:where(.ashbev-layout-bento) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 640px) {
+	:where(.ashbev-ui) {
+		--ashbev-cols-now: 1;
+	}
+
+	:where(.ashbev-layout-bento) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	:where(.ashbev-layout-bento) > * {
+		grid-column: auto !important;
+		grid-row: auto !important;
+	}
+}
+
+/* The same steps inside a sized box, such as the Studio's tablet and phone
+   previews. They only apply where a parent sets container-type. */
+@container (max-width: 1024px) {
+	:where(.ashbev-ui) {
+		--ashbev-cols-now: min(var(--ashbev-cols), 2);
+	}
+
+	:where(.ashbev-layout-bento) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@container (max-width: 640px) {
+	:where(.ashbev-ui) {
+		--ashbev-cols-now: 1;
+	}
+
+	:where(.ashbev-layout-bento) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	:where(.ashbev-layout-bento) > * {
+		grid-column: auto !important;
+		grid-row: auto !important;
+	}
+}
+
+/* ---- Components -------------------------------------------------------- */
+:where(.ashbev-card) {
+	background: var(--ashbev-card-bg);
+	background-image: var(--ashbev-card-image);
+	border: var(--ashbev-card-border);
+	border-radius: var(--ashbev-card-radius);
+	box-shadow: var(--ashbev-card-shadow);
+	color: var(--ashbev-card-ink);
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin: 0;
+	padding: var(--ashbev-card-pad);
+}
+
+:where(.ashbev-ui[data-ashbev-look="editorial"]) :where(.ashbev-card) {
+	border-top: 2px solid var(--ashbev-accent);
+}
+
+:where(.ashbev-quote) {
+	font-size: var(--ashbev-quote-size);
+	line-height: 1.5;
+	margin: 0;
+}
+
+:where(.ashbev-muted) {
+	color: var(--ashbev-muted);
+}
+
+:where(.ashbev-stars) {
+	color: var(--ashbev-accent);
+	letter-spacing: 0.12em;
+}
+
+:where(.ashbev-ui[data-ashbev-look="bold"]) :where(.ashbev-card .ashbev-stars) {
+	color: inherit;
+}
+
+:where(.ashbev-avatar) {
+	align-items: center;
+	background: color-mix(in srgb, var(--ashbev-accent) 14%, transparent);
+	border-radius: 50%;
+	color: var(--ashbev-accent);
+	display: inline-grid;
+	flex: none;
+	font-size: 0.8em;
+	font-weight: 700;
+	height: 2.4em;
+	justify-content: center;
+	overflow: hidden;
+	width: 2.4em;
+}
+
+:where(.ashbev-avatar) img {
+	height: 100%;
+	object-fit: cover;
+	width: 100%;
+}
+
+:where(.ashbev-pills) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	list-style: none;
+	margin: 0 0 var(--ashbev-gap);
+	padding: 0;
+}
+
+:where(.ashbev-pill) {
+	background: var(--ashbev-pill-bg);
+	border: var(--ashbev-pill-border);
+	border-radius: var(--ashbev-pill);
+	/* Brutal and Aura fill pills with Canvas, so they set CanvasText here. */
+	color: var(--ashbev-pill-ink, inherit);
+	cursor: pointer;
+	font: inherit;
+	font-size: 0.875em;
+	line-height: 1.2;
+	min-height: 36px;
+	padding: 8px 14px;
+}
+
+:where(.ashbev-pill[aria-pressed="true"], .ashbev-pill.is-active) {
+	background: var(--ashbev-accent);
+	border-color: var(--ashbev-accent);
+	color: var(--ashbev-accent-ink);
+}
+
+:where(.ashbev-ui[data-ashbev-look="editorial"]) :where(.ashbev-pill[aria-pressed="true"], .ashbev-pill.is-active) {
+	background: transparent;
+	border-bottom: 2px solid var(--ashbev-accent);
+	border-radius: 0;
+	color: inherit;
+	font-weight: 600;
+}
+
+/* Glow: the chosen pill glows in the accent. */
+:where(.ashbev-ui[data-ashbev-look="glow"]) :where(.ashbev-pill[aria-pressed="true"], .ashbev-pill.is-active) {
+	box-shadow: 0 0 18px -4px color-mix(in srgb, var(--ashbev-accent) 70%, transparent);
+}
+
+/* Brutal: pills carry the hard shadow and lift a little on hover and focus. */
+:where(.ashbev-ui[data-ashbev-look="brutal"]) :where(.ashbev-pill) {
+	box-shadow: 2px 2px 0 currentColor;
+	transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+:where(.ashbev-ui[data-ashbev-look="brutal"]) :where(.ashbev-pill:hover, .ashbev-pill:focus-visible) {
+	box-shadow: 4px 4px 0 currentColor;
+	transform: translate(-2px, -2px);
+}
+
+:where(.ashbev-ui[data-ashbev-look="brutal"]) :where(.ashbev-pill[aria-pressed="true"], .ashbev-pill.is-active) {
+	/* Page ink, not the text colour: on the accent fill that is the accent ink, which can vanish on the page. */
+	border-color: CanvasText;
+	box-shadow: 2px 2px 0 CanvasText;
+}
+
+:where(.ashbev-button) {
+	align-items: center;
+	background: var(--ashbev-accent);
+	border: 1px solid var(--ashbev-accent);
+	border-radius: calc(var(--ashbev-radius) - 2px);
+	color: var(--ashbev-accent-ink);
+	cursor: pointer;
+	display: inline-flex;
+	font: inherit;
+	font-weight: 600;
+	gap: 8px;
+	justify-content: center;
+	min-height: 44px;
+	padding: 10px 18px;
+	text-decoration: none;
+}
+
+:where(.ashbev-button.is-quiet) {
+	background: transparent;
+	color: inherit;
+	border-color: var(--ashbev-border);
+}
+
+:where(.ashbev-badge) {
+	align-items: center;
+	border: 1px solid var(--ashbev-border);
+	border-radius: var(--ashbev-pill);
+	display: inline-flex;
+	font-size: 0.875em;
+	gap: 8px;
+	padding: 6px 12px;
+}
+
+:where(.ashbev-ui) :focus-visible {
+	outline: 3px solid var(--ashbev-focus);
+	outline-offset: 3px;
+}
+
+/* Pills and buttons can sit on the accent: draw the ring inside them, in
+   their own text colour, so it shows on the accent and on the page. */
+:where(.ashbev-pill, .ashbev-button):focus-visible {
+	outline-offset: -6px;
+}
+
+/* Page-builder placeholder, used inside Elementor and editor previews. */
+:where(.ashbev-placeholder) {
+	border: 1px dashed var(--ashbev-border);
+	border-radius: var(--ashbev-radius);
+	color: var(--ashbev-muted);
+	padding: 32px;
+	text-align: center;
+}
+
+:where(.ashbev-placeholder) strong {
+	color: var(--ashbev-accent);
+	display: block;
+	margin-block-end: 4px;
+}
+
+/* ---- Shadow: overrides the look's own. After every look rule, before Corners. ----
+   "None" is a clear shadow, not the keyword: plugins may put the token in a list. */
+:where(.ashbev-ui[data-ashbev-shadow="none"]) {
+	--ashbev-card-shadow: 0 0 #0000;
+}
+
+:where(.ashbev-ui[data-ashbev-shadow="soft"]) {
+	--ashbev-card-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.1);
+}
+
+:where(.ashbev-ui[data-ashbev-theme="dark"][data-ashbev-shadow="soft"]) {
+	--ashbev-card-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+	:where(.ashbev-ui[data-ashbev-theme="auto"][data-ashbev-shadow="soft"]) {
+		--ashbev-card-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+	}
+}
+
+:where(.ashbev-ui[data-ashbev-shadow="hard"]) {
+	--ashbev-card-shadow: 4px 4px 0 currentColor;
+}
+
+/* Bold's text is the accent's ink, often white: a shadow in it would vanish on the page. */
+:where(.ashbev-ui[data-ashbev-look="bold"][data-ashbev-shadow="hard"]) {
+	--ashbev-card-shadow: 4px 4px 0 CanvasText;
+}
+
+/* Editorial's card has no sides of its own, so a shadow would touch the text. */
+:where(.ashbev-ui[data-ashbev-look="editorial"][data-ashbev-shadow="soft"], .ashbev-ui[data-ashbev-look="editorial"][data-ashbev-shadow="hard"]) {
+	--ashbev-card-pad: var(--ashbev-pad);
+}
+
+:where(.ashbev-ui[data-ashbev-shadow="none"], .ashbev-ui[data-ashbev-shadow="soft"]) :where(.ashbev-pill, .ashbev-button) {
+	box-shadow: none;
+}
+
+/* Brutal only lifts its pills off a hard shadow. */
+:where(.ashbev-ui[data-ashbev-look="brutal"][data-ashbev-shadow="none"], .ashbev-ui[data-ashbev-look="brutal"][data-ashbev-shadow="soft"]) :where(.ashbev-pill:hover, .ashbev-pill:focus-visible) {
+	transform: none;
+}
+
+/* Brutal already has its own hard shadow. */
+:where(.ashbev-ui[data-ashbev-shadow="hard"]:not([data-ashbev-look="brutal"])) :where(.ashbev-pill) {
+	box-shadow: 2px 2px 0 currentColor;
+}
+
+/* On an accent fill the text colour is the accent's ink, so use the page's. */
+:where(.ashbev-ui[data-ashbev-shadow="hard"]:not([data-ashbev-look="brutal"])) :where(.ashbev-pill[aria-pressed="true"], .ashbev-pill.is-active, .ashbev-button) {
+	box-shadow: 2px 2px 0 CanvasText;
+}
+
+/* ---- Corners: overrides the look's corners. Must stay after every look rule. */
+:where(.ashbev-ui[data-ashbev-corners="sharp"]) {
+	--ashbev-card-radius: 0;
+	--ashbev-radius: 0px;
+	--ashbev-radius-lg: 0;
+	--ashbev-pill: 0;
+}
+
+:where(.ashbev-ui[data-ashbev-corners="soft"]) {
+	--ashbev-card-radius: 8px;
+	--ashbev-radius: 8px;
+	--ashbev-radius-lg: 8px;
+	--ashbev-pill: 8px;
+}
+
+:where(.ashbev-ui[data-ashbev-corners="round"]) {
+	--ashbev-card-radius: 24px;
+	--ashbev-radius: 16px;
+	--ashbev-radius-lg: 24px;
+	--ashbev-pill: 999px;
+}
+
+/* ---- Font: the person's choice of system font, inside the plugin only. */
+:where(.ashbev-ui[data-ashbev-font="serif"]) {
+	--ashbev-font: ui-serif, Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+}
+
+:where(.ashbev-ui[data-ashbev-font="grotesk"]) {
+	--ashbev-font: "Helvetica Neue", Helvetica, Arial, "Nimbus Sans", "Liberation Sans", sans-serif;
+}
+
+:where(.ashbev-ui[data-ashbev-font="mono"]) {
+	--ashbev-font: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* The one rule outside :where(): themes give headings, quotes and buttons their own
+   font, and at zero specificity that would always beat the font someone chose. */
+.ashbev-ui[data-ashbev-font],
+.ashbev-ui[data-ashbev-font] :is(h1, h2, h3, h4, h5, h6, p, blockquote, q, cite, button, input, select, textarea, a, li, th, td, label, legend) {
+	font-family: var(--ashbev-font);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:where(.ashbev-ui) *,
+	:where(.ashbev-ui) *::before,
+	:where(.ashbev-ui) *::after {
+		animation-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+	}
+
+	:where(.ashbev-ui[data-ashbev-look="brutal"]) :where(.ashbev-pill:hover, .ashbev-pill:focus-visible) {
+		transform: none;
+	}
+}
+
+@media (forced-colors: active) {
+	:where(.ashbev-card, .ashbev-pill, .ashbev-button) {
+		border: 1px solid CanvasText;
+	}
+
+	:where(.ashbev-ui[data-ashbev-look="glow"], .ashbev-ui[data-ashbev-look="brutal"], .ashbev-ui[data-ashbev-look="aura"]) :where(.ashbev-card, .ashbev-pill, .ashbev-button) {
+		background-image: none;
+		box-shadow: none;
+	}
+
+	:where(.ashbev-ui[data-ashbev-shadow]) :where(.ashbev-card, .ashbev-pill, .ashbev-button) {
+		box-shadow: none;
+	}
+}

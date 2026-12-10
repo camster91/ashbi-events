@@ -1,0 +1,67 @@
+<?php
+/**
+ * Helpers for the tests that run inside WordPress.
+ */
+
+require_once __DIR__ . '/lib.php';
+
+$GLOBALS['ashbev_test_now'] = null;
+add_filter( 'ashbev_now', static fn( $now ) => $GLOBALS['ashbev_test_now'] ?? $now );
+
+/** Pretend it's this time (in UTC). */
+function at( ?string $utc ): void {
+	$GLOBALS['ashbev_test_now'] = null === $utc ? null : strtotime( $utc . ' UTC' );
+}
+
+/** Start clean: no events, dates or categories, UTC, admin signed in. */
+function fresh( string $zone = 'UTC' ): void {
+	global $wpdb;
+	foreach ( get_posts( array( 'post_type' => 'ashbev_event', 'post_status' => array( 'any', 'trash', 'auto-draft' ), 'numberposts' => -1, 'fields' => 'ids' ) ) as $id ) {
+		wp_delete_post( $id, true );
+	}
+	foreach ( get_terms( array( 'taxonomy' => 'ashbev_category', 'hide_empty' => false, 'fields' => 'ids' ) ) as $id ) {
+		wp_delete_term( $id, 'ashbev_category' );
+	}
+	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_dates" );
+	update_option( 'gmt_offset', '' );
+	update_option( 'timezone_string', $zone );
+	at( null );
+	wp_set_current_user( 1 );
+}
+
+/** Make an event straight in the database, then its dates. */
+function event( array $meta, array $post = array() ): int {
+	$id = wp_insert_post( $post + array( 'post_type' => 'ashbev_event', 'post_status' => 'publish', 'post_title' => 'Event' ) );
+	meta( $id, $meta + array( 'all_day' => '', 'rule' => array( 'freq' => 'none' ) ) );
+	return $id;
+}
+
+/** Change an event's details and sync. */
+function meta( int $id, array $meta ): void {
+	foreach ( $meta as $key => $value ) {
+		update_post_meta( $id, "_ashbev_$key", $value );
+	}
+	Ashbi\Events\Dates\Sync::event( $id );
+}
+
+/** An event's rows, soonest first. */
+function rows( int $id ): array {
+	return Ashbi\Events\Dates\Store::rows( $id );
+}
+
+/** One column of an event's rows. */
+function col( int $id, string $key ): array {
+	return array_map( static fn( $r ) => $r->$key, rows( $id ) );
+}
+
+/** Start PHP code in another process. Call the result to wait for what it printed. */
+function elsewhere( string $code ): callable {
+	$cmd  = implode( ' ', array_map( 'escapeshellarg', array( WP_CLI\Utils\get_php_binary(), '-d', 'error_reporting=8191', '-d', 'display_errors=0', '-d', 'memory_limit=1G', $GLOBALS['argv'][0], '--path=' . ABSPATH, '--skip-themes', 'eval', $code ) ) );
+	$proc = proc_open( $cmd, array( 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
+	return static function () use ( $proc, $pipes ): string {
+		$out = stream_get_contents( $pipes[1] );
+		$out .= stream_get_contents( $pipes[2] );
+		proc_close( $proc );
+		return $out;
+	};
+}

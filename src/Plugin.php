@@ -1,0 +1,43 @@
+<?php
+/**
+ * Hooks everything up.
+ *
+ * @package AshbiEvents
+ */
+
+declare( strict_types=1 );
+
+namespace Ashbi\Events;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Main plugin entry.
+ */
+final class Plugin {
+
+	/**
+	 * Start the plugin. Runs as the main file loads.
+	 */
+	public static function boot(): void {
+		Event\Type::register();
+		Event\Access::register();
+		Dates\Sync::register();
+		Display\Style::register();
+		Display\Listing::register();
+		Display\Design::register();
+		Display\Blocks::register();
+		Display\EventPage::register();
+		Calendar\Feed::register();
+		Abilities::register();
+		Install::register();
+		if ( is_admin() ) {
+			Admin\Menu::register();
+			Admin\EventList::register();
+			Admin\EventForm::register();
+			Admin\Settings::register();
+			Admin\Studio::register();
+			Admin\QuickStart::register();
+		}
+	}
+}

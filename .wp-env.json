@@ -1,0 +1,11 @@
+{
+	"core": null,
+	"phpVersion": "8.2",
+	"plugins": [],
+	"mappings": {
+		"wp-content/plugins/ashbi-events": "."
+	},
+	"config": {
+		"WP_ALLOW_MULTISITE": true
+	}
+}

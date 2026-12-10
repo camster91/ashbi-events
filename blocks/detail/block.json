@@ -1,0 +1,25 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ashbev/detail",
+	"title": "Event detail",
+	"category": "widgets",
+	"icon": "tag",
+	"description": "One thing about an event, such as its name, date or photo.",
+	"textdomain": "ashbi-events",
+	"attributes": {
+		"show": { "type": "string", "default": "name" },
+		"as": { "type": "string", "default": "text" },
+		"level": { "type": "number", "default": 3 },
+		"linked": { "type": "boolean", "default": false },
+		"label": { "type": "string", "default": "" }
+	},
+	"supports": {
+		"html": false,
+		"color": { "text": true, "background": true, "link": true },
+		"spacing": { "margin": true, "padding": true },
+		"typography": { "fontSize": true, "lineHeight": true, "textAlign": true }
+	},
+	"editorScript": "ashbev-blocks",
+	"style": [ "ashbev-ui", "ashbev-style" ]
+}

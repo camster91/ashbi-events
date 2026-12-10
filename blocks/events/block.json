@@ -1,0 +1,34 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "ashbev/events",
+	"title": "Events",
+	"category": "widgets",
+	"icon": "calendar-alt",
+	"description": "Your upcoming events as a list, cards or a month calendar.",
+	"keywords": [ "events", "calendar", "what's on" ],
+	"textdomain": "ashbi-events",
+	"attributes": {
+		"layout": { "type": "string", "default": "list" },
+		"category": { "type": "string", "default": "" },
+		"limit": { "type": "number", "default": 12 },
+		"filters": { "type": "boolean", "default": false },
+		"search": { "type": "boolean", "default": false },
+		"past": { "type": "boolean", "default": false },
+		"subscribe": { "type": "boolean", "default": false },
+		"heading": { "type": "string", "default": "" },
+		"columns": { "type": "number", "default": 3 },
+		"look": { "type": "string", "default": "minimal" },
+		"corners": { "type": "string", "default": "" },
+		"shadow": { "type": "string", "default": "" },
+		"font": { "type": "string", "default": "" },
+		"theme": { "type": "string", "default": "light" },
+		"accent": { "type": "string", "default": "" }
+	},
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ]
+	},
+	"editorScript": "ashbev-blocks",
+	"style": [ "ashbev-ui", "ashbev-style" ]
+}

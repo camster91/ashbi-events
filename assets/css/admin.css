@@ -1,0 +1,338 @@
+/* Ashbi Events: the list and the form. Phone first. Colours come from the kit's admin.css. */
+
+.ashbev-admin {
+	max-width: 900px;
+}
+
+.ashbev-admin .notice {
+	margin: 0 0 16px;
+}
+
+.ashbev-admin [hidden] {
+	display: none !important;
+}
+
+.ashbev-find {
+	display: flex;
+	gap: 8px;
+	margin: 0 0 16px;
+}
+
+.ashbev-find input[type="search"] {
+	flex: 1;
+	max-width: 320px;
+	min-width: 0;
+}
+
+/* The list */
+.ashbev-rows {
+	background: #fff;
+	border: 1px solid var(--ashbev-line);
+	border-radius: 12px;
+	margin: 0;
+	padding: 0;
+}
+
+.ashbev-row {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	margin: 0;
+	padding: 14px 16px;
+}
+
+.ashbev-row + .ashbev-row {
+	border-top: 1px solid var(--ashbev-line);
+}
+
+.ashbev-row__what {
+	display: grid;
+	flex: 1 1 240px;
+	gap: 2px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.ashbev-row__what strong {
+	font-size: 15px;
+}
+
+.ashbev-row__what span {
+	color: var(--ashbev-slate);
+}
+
+.ashbev-row__what a {
+	color: var(--ashbev-ink);
+	text-decoration: none;
+}
+
+.ashbev-row__what a:hover {
+	text-decoration: underline;
+}
+
+.ashbev-row__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.ashbev-admin .ashbev-tag {
+	background: #fde8e8;
+	border-radius: 99px;
+	color: #8f1d1d;
+	font-size: 12px;
+	padding: 1px 8px;
+}
+
+.ashbev-many {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0 0 12px;
+}
+
+.ashbev-nothing,
+.ashbev-welcome {
+	background: #fff;
+	border: 1px solid var(--ashbev-line);
+	border-radius: 12px;
+	padding: 24px;
+}
+
+.ashbev-welcome {
+	padding: 48px 24px;
+	text-align: center;
+}
+
+.ashbev-welcome h2 {
+	font-size: 24px;
+	margin: 0;
+}
+
+.ashbev-welcome p {
+	color: var(--ashbev-slate);
+	font-size: 15px;
+	margin: 8px 0 20px;
+}
+
+.ashbev-pages {
+	display: flex;
+	gap: 10px;
+	margin: 16px 0;
+}
+
+/* Which dates? */
+.ashbev-choose {
+	display: grid;
+	gap: 12px;
+}
+
+.ashbev-choose h2 {
+	margin: 0;
+}
+
+.ashbev-choose a {
+	background: #fff;
+	border: 1px solid var(--ashbev-line);
+	border-radius: 12px;
+	color: var(--ashbev-ink);
+	display: grid;
+	gap: 4px;
+	padding: 18px 20px;
+	text-decoration: none;
+}
+
+.ashbev-choose a:hover {
+	border-color: var(--ashbev-blue);
+}
+
+.ashbev-choose strong {
+	color: var(--ashbev-blue);
+	font-size: 16px;
+}
+
+/* The form */
+.ashbev-section {
+	background: #fff;
+	border: 1px solid var(--ashbev-line);
+	border-radius: 12px;
+	display: grid;
+	gap: 14px;
+	margin: 0 0 16px;
+	min-width: 0;
+	padding: 0 16px 18px;
+}
+
+/* A legend sits on the border unless it floats. */
+.ashbev-section > legend {
+	float: left;
+	font-size: 16px;
+	font-weight: 700;
+	padding: 16px 0 0;
+	width: 100%;
+}
+
+.ashbev-section [data-ashbev-when]:not(.ashbev-pair) {
+	display: grid;
+	gap: 14px;
+}
+
+.ashbev-form .ashbev-box {
+	display: grid;
+	gap: 4px;
+	margin: 0;
+	min-width: 0;
+}
+
+.ashbev-box > label {
+	font-weight: 600;
+}
+
+.ashbev-form input:not([type="checkbox"], [type="file"], [type="number"]),
+.ashbev-form select {
+	max-width: 520px;
+	min-height: 44px;
+	min-width: 0;
+	width: 100%;
+}
+
+.ashbev-form input[type="date"],
+.ashbev-form input[type="time"] {
+	max-width: 240px;
+}
+
+.ashbev-form input[type="number"] {
+	min-height: 44px;
+	width: 100px;
+}
+
+.ashbev-help {
+	color: var(--ashbev-slate);
+	font-size: 13px;
+}
+
+.ashbev-pair {
+	display: grid;
+	gap: 14px;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	max-width: 520px;
+}
+
+.ashbev-tick {
+	align-items: center;
+	display: inline-flex;
+	gap: 6px;
+	min-height: 32px;
+}
+
+.ashbev-form .ashbev-tick input {
+	flex: none;
+	margin: 0;
+}
+
+.ashbev-days {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.ashbev-days .ashbev-tick {
+	border: 1px solid var(--ashbev-line);
+	border-radius: 99px;
+	padding: 4px 12px;
+}
+
+.ashbev-days .ashbev-tick:has(:checked) {
+	background: var(--ashbev-blue-soft);
+	border-color: var(--ashbev-blue);
+}
+
+.ashbev-photo {
+	display: grid;
+	gap: 8px;
+	justify-items: start;
+}
+
+.ashbev-photo img {
+	border-radius: 8px;
+	height: auto;
+	max-width: min(100%, 300px);
+}
+
+.ashbev-problems ul {
+	list-style: disc;
+	margin: 0 0 10px 20px;
+}
+
+/* Save is always in reach. */
+.ashbev-save {
+	background: #f0f0f1ee;
+	bottom: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 12px 0;
+	position: sticky;
+	z-index: 5;
+}
+
+.ashbev-bin {
+	margin: 16px 0;
+}
+
+@media (max-width: 782px) {
+	.ashbev-studio.ashbev-admin {
+		margin-right: 10px;
+	}
+
+	.ashbev-admin .ashbev-save .button {
+		flex: 1;
+		justify-content: center;
+	}
+}
+
+/* Import */
+.ashbev-panel {
+	background: #fff;
+	border: 1px solid var(--ashbev-line);
+	border-radius: 12px;
+	margin: 0 0 16px;
+	padding: 4px 20px 20px;
+}
+
+.ashbev-panel input[type="file"] {
+	max-width: 100%;
+}
+
+.ashbev-import__do {
+	display: flex;
+	gap: 10px;
+	margin: 0 0 16px;
+}
+
+.ashbev-admin progress {
+	height: 12px;
+	width: 100%;
+}
+
+.ashbev-panel--row {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 20px;
+	justify-content: space-between;
+	padding: 12px 20px;
+}
+
+.ashbev-panel--row p {
+	flex: 1 1 260px;
+	margin: 0;
+}
+
+.ashbev-panel__do {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}

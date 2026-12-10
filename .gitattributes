@@ -1,0 +1,18 @@
+# Always LF, so packages built on any platform are identical.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.zip binary
+
+# Not part of the plugin: left out of `git archive` (keep in step with .distignore).
+/.github export-ignore
+/.wordpress-org export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/.distignore export-ignore
+/tests export-ignore
+/docs export-ignore
+/design export-ignore
+/scripts export-ignore
+/README.md export-ignore
+/.wp-env.json export-ignore
