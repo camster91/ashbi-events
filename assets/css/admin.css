@@ -292,3 +292,27 @@
 		justify-content: center;
 	}
 }
+
+/* Import */
+.ashbev-panel {
+	background: #fff;
+	border: 1px solid var(--ashbev-line);
+	border-radius: 12px;
+	margin: 0 0 16px;
+	padding: 4px 20px 20px;
+}
+
+.ashbev-panel input[type="file"] {
+	max-width: 100%;
+}
+
+.ashbev-import__do {
+	display: flex;
+	gap: 10px;
+	margin: 0 0 16px;
+}
+
+.ashbev-admin progress {
+	height: 12px;
+	width: 100%;
+}

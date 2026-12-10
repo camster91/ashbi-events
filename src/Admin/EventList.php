@@ -107,11 +107,13 @@ final class EventList {
 	 */
 	private static function welcome(): string {
 		return sprintf(
-			'<div class="ashbev-welcome"><h2>%s</h2><p>%s</p><a class="button button-primary button-hero" href="%s">%s</a></div>',
+			'<div class="ashbev-welcome"><h2>%s</h2><p>%s</p><a class="button button-primary button-hero" href="%s">%s</a><p><a href="%s">%s</a></p></div>',
 			esc_html__( 'What\'s on?', 'ashbi-events' ),
 			esc_html__( 'Add an event, then put it on your site with one click.', 'ashbi-events' ),
 			esc_url( Menu::url( EventForm::PAGE ) ),
-			esc_html__( 'Add your first event', 'ashbi-events' )
+			esc_html__( 'Add your first event', 'ashbi-events' ),
+			esc_url( Menu::url( ImportPage::PAGE ) ),
+			esc_html__( 'Or bring events in from another calendar', 'ashbi-events' )
 		);
 	}
 

@@ -15,6 +15,12 @@
 		} );
 	}
 
+	// A long import carries on by itself.
+	var go = document.querySelector( '[data-ashbev-go]' );
+	if ( go ) {
+		go.submit();
+	}
+
 	var form = document.querySelector( '[data-ashbev-form]' );
 	if ( ! form ) {
 		return;
