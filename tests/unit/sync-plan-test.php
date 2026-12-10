@@ -1,0 +1,47 @@
+<?php
+/**
+ * When an event changes, what happens to the dates it already has?
+ */
+
+require dirname( __DIR__ ) . '/lib.php';
+define( 'ABSPATH', __DIR__ );
+require dirname( __DIR__, 2 ) . '/src/Domain/SyncPlan.php';
+
+use Ashbi\Events\Domain\SyncPlan;
+
+function row( int $id, string $slot, bool $edited = false ): array {
+	return array( 'id' => $id, 'slot' => $slot, 'edited' => $edited );
+}
+
+// Each: keep, move, add, remove, conflicts.
+function plan( array $rows, array $wanted, array $guests = array(), bool $one_off = false ): array {
+	$p = SyncPlan::make( $rows, $wanted, $guests, $one_off );
+	return array( $p->keep, $p->move, $p->add, $p->remove, $p->conflicts );
+}
+
+$rows = array( row( 1, '2027-01-05 19:00' ), row( 2, '2027-01-12 19:00' ) );
+
+same( array( array( 1, 2 ), array(), array(), array(), array() ), plan( $rows, array( '2027-01-05 19:00', '2027-01-12 19:00' ) ), 'nothing changed' );
+same( array( array(), array( 1 => '2027-01-05 20:00', 2 => '2027-01-12 20:00' ), array(), array(), array() ), plan( $rows, array( '2027-01-05 20:00', '2027-01-12 20:00' ) ), 'a new time moves every date' );
+same( array( array(), array(), array( '2027-01-06 19:00', '2027-01-13 19:00' ), array( 1, 2 ), array() ), plan( $rows, array( '2027-01-06 19:00', '2027-01-13 19:00' ) ), 'Tuesday to Wednesday' );
+same( array( array( 1 ), array(), array( '2027-01-19 19:00' ), array( 2 ), array() ), plan( $rows, array( '2027-01-05 19:00', '2027-01-19 19:00' ) ), 'one in, one out' );
+// Edited by hand: it stays, and still follows a new time.
+$edited = array( row( 1, '2027-01-05 19:00', true ), row( 2, '2027-01-12 19:00' ) );
+same( array( array( 1 ), array(), array( '2027-01-13 19:00' ), array( 2 ), array() ), plan( $edited, array( '2027-01-13 19:00' ) ), 'edited survives' );
+same( array( array( 2 ), array( 1 => '2027-01-05 20:00' ), array(), array(), array() ), plan( $edited, array( '2027-01-05 20:00', '2027-01-12 19:00' ) ), 'edited follows a new time' );
+// Guests: never removed.
+same( array( array(), array(), array( '2027-01-13 19:00' ), array( 2 ), array( 1 ) ), plan( $rows, array( '2027-01-13 19:00' ), array( 1 ) ), 'guests are a conflict' );
+same( array( array(), array(), array(), array(), array( 1 ) ), plan( array( row( 1, '2027-01-05 19:00', true ) ), array(), array( 1 ) ), 'edited, with guests, is still a conflict' );
+// A one-off moves, whatever has happened to it.
+same( array( array(), array( 1 => '2027-03-01 10:00' ), array(), array(), array() ), plan( array( row( 1, '2027-01-05 19:00' ) ), array( '2027-03-01 10:00' ), array(), true ), 'one-off moves' );
+same( array( array(), array( 1 => '2027-03-01 10:00' ), array(), array(), array() ), plan( array( row( 1, '2027-01-05 19:00', true ) ), array( '2027-03-01 10:00' ), array( 1 ), true ), 'one-off with guests moves' );
+// Repeating to one-off: the first date moves, the rest go.
+same( array( array(), array( 1 => '2027-03-01 10:00' ), array(), array( 2 ), array() ), plan( $rows, array( '2027-03-01 10:00' ), array(), true ), 'repeating to one-off' );
+same( array( array( 2 ), array(), array(), array( 1 ), array() ), plan( $rows, array( '2027-01-12 19:00' ), array(), true ), 'repeating to one-off on a date it had' );
+// Two rows on one day (one was kept from an older rule): the exact one wins, the other isn't moved on top of it.
+same( array( array( 2 ), array(), array(), array( 1 ), array() ), plan( array( row( 1, '2027-01-05 18:00' ), row( 2, '2027-01-05 19:00' ) ), array( '2027-01-05 19:00' ) ), 'exact match first' );
+// New event; and running it again changes nothing.
+same( array( array(), array(), array( '2027-01-05 19:00' ), array(), array() ), plan( array(), array( '2027-01-05 19:00', '2027-01-05 19:00' ) ), 'new' );
+same( array( array( 9 ), array(), array(), array(), array() ), plan( array( row( 9, '2027-01-05 19:00' ) ), array( '2027-01-05 19:00' ) ), 'again' );
+
+done();
