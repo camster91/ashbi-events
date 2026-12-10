@@ -607,3 +607,47 @@
 		border: 1px solid CanvasText;
 	}
 }
+
+/* ---- Your own design -------------------------------------------------- */
+
+.ashbev-design {
+	container: ashbev / inline-size;
+	width: 100%;
+}
+
+.ashbev-design__items {
+	--ashbev-cols-now: var(--ashbev-cols, 1);
+	display: grid;
+	gap: var(--wp--style--block-gap, 24px);
+	grid-template-columns: repeat(var(--ashbev-cols-now), minmax(0, 1fr));
+}
+
+.ashbev-design__item > :first-child {
+	margin-block-start: 0;
+}
+
+.ashbev-design__item > :last-child {
+	margin-block-end: 0;
+}
+
+.ashbev-design__item > .wp-block-group:only-child {
+	height: 100%;
+}
+
+.ashbev-detail img {
+	display: block;
+	height: auto;
+	max-width: 100%;
+}
+
+@container ashbev (max-width: 900px) {
+	.ashbev-design > .ashbev-design__items {
+		--ashbev-cols-now: min(var(--ashbev-cols, 1), 2);
+	}
+}
+
+@container ashbev (max-width: 600px) {
+	.ashbev-design > .ashbev-design__items {
+		--ashbev-cols-now: 1;
+	}
+}

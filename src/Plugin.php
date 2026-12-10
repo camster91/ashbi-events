@@ -25,6 +25,7 @@ final class Plugin {
 		Dates\Sync::register();
 		Display\Style::register();
 		Display\Listing::register();
+		Display\Design::register();
 		Display\Blocks::register();
 		Install::register();
 		if ( is_admin() ) {

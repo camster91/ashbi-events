@@ -85,4 +85,84 @@
 			return null;
 		},
 	} );
+
+	/** A detail's name, for a block that stands in for it. */
+	function detailName( key ) {
+		var found = ( data.details || [] ).filter( function ( row ) { return row[ 0 ] === key; } )[ 0 ];
+		return found ? found[ 1 ] : key;
+	}
+
+	wp.blocks.registerBlockType( 'ashbev/design', {
+		edit: function ( props ) {
+			var a = props.attributes;
+			var on = controls( props );
+			var empty = wp.data.useSelect( function ( select ) {
+				return ! select( 'core/block-editor' ).getBlockCount( props.clientId );
+			}, [ props.clientId ] );
+			var edit = wp.data.useDispatch( 'core/block-editor' );
+			var box = be.useBlockProps( { className: 'ashbev-design' } );
+			// One design is edited; the page shows it for every date.
+			var inner = be.useInnerBlocksProps( { className: 'ashbev-design__item' }, { templateLock: false } );
+			function start( design ) {
+				props.setAttributes( { columns: design.columns } );
+				edit.replaceInnerBlocks( props.clientId, wp.blocks.parse( design.inner ), true );
+			}
+			return el( 'div', box,
+				el( be.InspectorControls, null,
+					el( c.PanelBody, { title: __( 'Events', 'ashbi-events' ) },
+						on.select( 'category', __( 'Category', 'ashbi-events' ), categories( a.category ) ),
+						on.number( 'limit', __( 'How many', 'ashbi-events' ), 1, 100 ),
+						on.number( 'columns', __( 'Columns', 'ashbi-events' ), 1, 6 ),
+						on.toggle( 'past', __( 'Show past events instead', 'ashbi-events' ) )
+					)
+				),
+				empty ? el( c.Placeholder, {
+					icon: 'layout',
+					label: __( 'Events, your design', 'ashbi-events' ),
+					instructions: __( 'Pick a design to start from. You can change anything in it, and every upcoming event will look the same way.', 'ashbi-events' ),
+				}, ( data.designs || [] ).map( function ( design ) {
+					return el( c.Button, { key: design.name, variant: 'secondary', onClick: function () { start( design ); } }, design.title );
+				} ), el( c.Button, { key: 'blank', variant: 'tertiary', onClick: function () {
+					edit.replaceInnerBlocks( props.clientId, [ wp.blocks.createBlock( 'ashbev/detail', { show: 'name', as: 'heading' } ) ], true );
+				} }, __( 'Start blank', 'ashbi-events' ) ) ) : el( 'div', inner )
+			);
+		},
+		save: function () {
+			return el( be.InnerBlocks.Content );
+		},
+	} );
+
+	wp.blocks.registerBlockType( 'ashbev/detail', {
+		edit: function ( props ) {
+			var a = props.attributes;
+			var on = controls( props );
+			var link = a.show === 'link' || a.show === 'join';
+			var as = a.show === 'photo' ? 'image' : a.as;
+			var name = detailName( a.show );
+			var box = be.useBlockProps( { className: as === 'image' ? 'ashbev-detail ashbev-detail--photo' : 'ashbev-detail' } );
+			var body;
+			if ( as === 'image' ) {
+				body = el( 'figure', box, el( 'div', { style: { alignItems: 'center', aspectRatio: '16 / 9', background: 'color-mix(in srgb, currentColor 10%, transparent)', display: 'flex', justifyContent: 'center' } }, name ) );
+			} else if ( as === 'button' ) {
+				body = el( 'div', box, el( 'div', { className: 'wp-block-button' }, el( 'span', { className: 'wp-block-button__link wp-element-button' }, a.label || ( a.show === 'link' ? __( 'Details', 'ashbi-events' ) : name ) ) ) );
+			} else {
+				body = el( as === 'heading' ? 'h' + a.level : 'p', box, name );
+			}
+			return el( wp.element.Fragment, null,
+				el( be.InspectorControls, null,
+					el( c.PanelBody, { title: __( 'Event detail', 'ashbi-events' ) },
+						on.select( 'show', __( 'What to show', 'ashbi-events' ), options( data.details ) ),
+						a.show !== 'photo' && on.select( 'as', __( 'Show it as', 'ashbi-events' ), options( [ [ 'text', __( 'Text', 'ashbi-events' ) ], [ 'heading', __( 'Heading', 'ashbi-events' ) ], [ 'button', __( 'Button', 'ashbi-events' ) ] ] ) ),
+						as === 'heading' && on.select( 'level', __( 'Heading size', 'ashbi-events' ), options( [ [ 2, 'H2' ], [ 3, 'H3' ], [ 4, 'H4' ] ] ), { onChange: function ( v ) { props.setAttributes( { level: Number( v ) } ); } } ),
+						as === 'button' && on.text( 'label', __( 'Words on the button', 'ashbi-events' ) ),
+						as !== 'button' && as !== 'image' && ! link && on.toggle( 'linked', __( 'Link to the event', 'ashbi-events' ) )
+					)
+				),
+				body
+			);
+		},
+		save: function () {
+			return null;
+		},
+	} );
 }( window.wp ) );

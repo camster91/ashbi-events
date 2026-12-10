@@ -9,8 +9,10 @@ declare( strict_types=1 );
 
 namespace Ashbi\Events\Display;
 
+use Ashbi\Events\Dates\Store;
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Event\Fields;
+use Ashbi\Events\Event\Type;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -184,6 +186,37 @@ final class Details {
 	 */
 	public static function current(): ?object {
 		return self::$drawing ? end( self::$drawing ) : null;
+	}
+
+	/**
+	 * The date an event's details should come from: the next one, or the last one if it's over.
+	 *
+	 * @param int $event_id Event.
+	 * @return object|null Null when there's none, or visitors can't see the event.
+	 */
+	public static function about( int $event_id ): ?object {
+		$find = array(
+			'event_id' => $event_id,
+			'limit'    => 1,
+		);
+		return Store::find( $find )[0] ?? Store::find( $find + array( 'past' => true ) )[0] ?? null;
+	}
+
+	/**
+	 * The date at hand: the one being drawn, or else the one whose page this is.
+	 */
+	public static function here(): ?object {
+		$row = self::current();
+		if ( $row || ! is_singular( Type::POST ) ) {
+			return $row;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which date to show.
+		$asked = isset( $_GET['ashbev_date'] ) && is_string( $_GET['ashbev_date'] ) ? Store::get( absint( $_GET['ashbev_date'] ) ) : null;
+		$event = get_queried_object_id();
+		if ( post_password_required( $event ) ) {
+			return null;
+		}
+		return $asked && $asked->event_id === $event ? $asked : self::about( $event ) ?? Store::rows( $event )[0] ?? null;
 	}
 
 	/**

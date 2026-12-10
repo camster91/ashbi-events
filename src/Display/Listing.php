@@ -90,7 +90,8 @@ final class Listing {
 	 */
 	public static function render( array $atts ): string {
 		++self::$drawn;
-		return ( new self( $atts, self::$drawn ) )->html();
+		// A shortcode typed into an event's name must not run when the page's own shortcodes do.
+		return str_replace( array( '[', ']' ), array( '&#091;', '&#093;' ), ( new self( $atts, self::$drawn ) )->html() );
 	}
 
 	/**
