@@ -20,6 +20,8 @@ final class Plugin {
 	 * Start the plugin. Runs as the main file loads.
 	 */
 	public static function boot(): void {
+		Event\Type::register();
+		Dates\Sync::register();
 		Install::register();
 	}
 }

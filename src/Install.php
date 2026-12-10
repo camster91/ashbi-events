@@ -21,6 +21,7 @@ final class Install {
 	 */
 	public static function register(): void {
 		add_action( 'init', array( self::class, 'maybe_upgrade' ), 20 );
+		add_filter( 'wpmu_drop_tables', array( self::class, 'drop_with_site' ) );
 	}
 
 	/**
@@ -37,7 +38,18 @@ final class Install {
 	 * The plugin was switched off.
 	 */
 	public static function deactivate(): void {
+		wp_clear_scheduled_hook( Dates\Sync::HOOK );
 		flush_rewrite_rules( false );
+	}
+
+	/**
+	 * When a network deletes a site, our table goes too.
+	 *
+	 * @param string[] $tables Tables.
+	 */
+	public static function drop_with_site( array $tables ): array {
+		$tables[] = Dates\Store::table();
+		return $tables;
 	}
 
 	/**
@@ -55,6 +67,10 @@ final class Install {
 	 * Everything a site needs. Safe to run again.
 	 */
 	private static function set_up(): void {
+		Dates\Store::create_table();
+		if ( ! wp_next_scheduled( Dates\Sync::HOOK ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', Dates\Sync::HOOK );
+		}
 		flush_rewrite_rules( false );
 	}
 }
