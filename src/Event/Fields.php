@@ -11,6 +11,8 @@ namespace Ashbi\Events\Event;
 
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Domain\Rule;
+use Ashbi\Events\Guests\Booking;
+use Ashbi\Events\Guests\Store as Guests;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -24,7 +26,12 @@ final class Fields {
 	/**
 	 * Details kept as plain text, as they are.
 	 */
-	private const TEXT = array( 'place', 'address', 'join_label' );
+	private const TEXT = array( 'question', 'place', 'address', 'join_label' );
+
+	/**
+	 * How people join.
+	 */
+	public const JOIN = array( 'none', 'link', 'rsvp' );
 
 	/**
 	 * Everything about an event.
@@ -50,7 +57,9 @@ final class Fields {
 			'description' => $post ? $post->post_content : '',
 			'summary'     => $post ? $post->post_excerpt : '',
 			'category'    => is_array( $ids ) ? array_map( 'intval', $ids ) : array(),
-			'join'        => 'link' === $meta( 'join' ) ? 'link' : 'none',
+			'join'        => in_array( $meta( 'join' ), self::JOIN, true ) ? $meta( 'join' ) : 'none',
+			'capacity'    => max( 0, (int) $meta( 'capacity' ) ),
+			'question'    => $meta( 'question' ),
 			'join_url'    => $meta( 'join_url' ),
 			'join_label'  => $meta( 'join_label' ),
 		);
@@ -98,7 +107,17 @@ final class Fields {
 			$out['online'] = (bool) $raw['online'];
 		}
 		if ( isset( $raw['join'] ) ) {
-			$out['join'] = 'link' === $raw['join'] ? 'link' : 'none';
+			$out['join'] = in_array( $raw['join'], self::JOIN, true ) ? $raw['join'] : 'none';
+		}
+		if ( isset( $raw['capacity'] ) && in_array( $out['join'] ?? 'rsvp', array( 'rsvp' ), true ) ) {
+			$most = $text( 'capacity' );
+			if ( '' === $most || 0 === $raw['capacity'] ) {
+				$out['capacity'] = 0;
+			} elseif ( preg_match( '/^[1-9]\d{0,4}$/', $most ) ) {
+				$out['capacity'] = (int) $most;
+			} else {
+				$error->add( 'capacity', __( 'Type how many people can come, or leave it blank for no limit.', 'ashbi-events' ) );
+			}
 		}
 		if ( isset( $raw['description'] ) ) {
 			$out['description'] = wp_kses_post( $text( 'description' ) );
@@ -175,9 +194,11 @@ final class Fields {
 	 * @param int    $event_id Event, or 0 for a new one.
 	 * @param array  $raw      As check().
 	 * @param string $status   'publish', 'draft', or '' to leave it (new events are drafts).
-	 * @return int|\WP_Error The event.
+	 * @param array  $choices  What to do with dates that have guests, as Sync::apply(). 'move@' and a slot moves only if
+	 *                         that's still where it would move to.
+	 * @return int|\WP_Error The event. The error 'guests' means there are more dates to choose for: its data is Sync::questions().
 	 */
-	public static function save( int $event_id, array $raw, string $status = '' ): int|\WP_Error {
+	public static function save( int $event_id, array $raw, string $status = '', array $choices = array() ): int|\WP_Error {
 		$new = self::check( $raw );
 		if ( is_wp_error( $new ) ) {
 			return $new;
@@ -196,8 +217,14 @@ final class Fields {
 			$post['post_status'] = 'draft';
 		}
 
-		$write = static function ( int $id ) use ( $new ): void {
-			foreach ( array( 'start', 'end', 'all_day', 'rule', 'online', 'online_url', 'join', 'join_url', ...self::TEXT ) as $key ) {
+		$write = static function ( int $id ) use ( $new, $choices ): ?\WP_Error {
+			$before = self::schedule( $id );
+			$was    = $before ? ! $before['rule']->repeats() : null; // Read before the new rule is saved.
+			$stop   = self::may_change( $id, $new, $choices, $was );
+			if ( $stop ) {
+				return $stop;
+			}
+			foreach ( array( 'start', 'end', 'all_day', 'rule', 'online', 'online_url', 'join', 'join_url', 'capacity', ...self::TEXT ) as $key ) {
 				if ( isset( $new[ $key ] ) ) {
 					update_post_meta( $id, self::META . $key, is_bool( $new[ $key ] ) ? ( $new[ $key ] ? '1' : '' ) : wp_slash( $new[ $key ] ) );
 				}
@@ -208,7 +235,8 @@ final class Fields {
 			if ( isset( $new['photo'] ) ) {
 				$new['photo'] ? set_post_thumbnail( $id, $new['photo'] ) : delete_post_thumbnail( $id );
 			}
-			Sync::apply( $id );
+			Sync::apply( $id, array_map( static fn( $choice ) => is_string( $choice ) && str_starts_with( $choice, 'move@' ) ? 'move' : $choice, $choices ), $was );
+			return null;
 		};
 
 		// Its details go in first, so an event is never public without its dates.
@@ -220,11 +248,47 @@ final class Fields {
 			$event_id = $made;
 		}
 		try {
-			Sync::locked( $event_id, static fn() => $write( $event_id ) );
+			$stop = Sync::locked( $event_id, static fn() => $write( $event_id ) );
 		} catch ( \RuntimeException $e ) {
 			return new \WP_Error( 'busy', $e->getMessage() );
 		}
-		return wp_update_post( wp_slash( array( 'ID' => $event_id ) + $post ), true );
+		if ( $stop ) {
+			return $stop;
+		}
+		$saved = wp_update_post( wp_slash( array( 'ID' => $event_id ) + $post ), true );
+		Booking::refill( $event_id ); // There may be more room.
+		return $saved;
+	}
+
+	/**
+	 * Would this change get in the way of people who've signed up?
+	 *
+	 * @param int       $id      Event.
+	 * @param array     $new     Checked details.
+	 * @param array     $choices As save().
+	 * @param bool|null $was     Whether it happened once before this change, as Sync::apply().
+	 */
+	private static function may_change( int $id, array $new, array $choices, ?bool $was = null ): ?\WP_Error {
+		if ( ! Guests::dates( $id ) ) {
+			return null;
+		}
+		if ( isset( $new['join'] ) && self::get( $id )['join'] !== $new['join'] && Guests::upcoming( $id ) ) {
+			return new \WP_Error( 'join', __( 'People have already signed up, so this can\'t change. Cancel the upcoming dates first.', 'ashbi-events' ) );
+		}
+		$when = self::schedule( $id, $new );
+		$asks = $when ? Sync::questions( $id, $when, $was ) : array();
+		foreach ( $asks as $ask ) {
+			$choice = $choices[ $ask['id'] ] ?? '';
+			$to     = $ask['to'];
+			if ( is_string( $choice ) && str_starts_with( $choice, 'move@' ) ) {
+				$to     = substr( $choice, 5 ) === $ask['to'] ? $to : ''; // Not the day they were shown: ask again.
+				$choice = 'move';
+			}
+			if ( ! in_array( $choice, array( 'move', 'keep', 'cancel' ), true ) || ( 'move' === $choice && '' === $to ) ) {
+				return new \WP_Error( 'guests', __( 'People have signed up for dates this changes. Choose what to do with each one, then save again.', 'ashbi-events' ), $asks );
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -247,16 +311,18 @@ final class Fields {
 	/**
 	 * When an event happens, or null when that hasn't been filled in.
 	 *
-	 * @param int $event_id Event.
+	 * @param int   $event_id Event.
+	 * @param array $new      Details about to be saved, which win.
 	 * @return array{start:string,end:string,all_day:bool,rule:Rule}|null Times are the site's clock, 'Y-m-d H:i'.
 	 */
-	public static function schedule( int $event_id ): ?array {
-		$start = (string) get_post_meta( $event_id, self::META . 'start', true );
-		$end   = (string) get_post_meta( $event_id, self::META . 'end', true );
+	public static function schedule( int $event_id, array $new = array() ): ?array {
+		$get   = static fn( string $key ): mixed => $new[ $key ] ?? get_post_meta( $event_id, self::META . $key, true );
+		$start = (string) $get( 'start' );
+		$end   = (string) $get( 'end' );
 		if ( ! self::is_time( $start ) || ! self::is_time( $end ) ) {
 			return null;
 		}
-		$rule = get_post_meta( $event_id, self::META . 'rule', true );
+		$rule = $get( 'rule' );
 		try {
 			$rule = Rule::from_array( is_array( $rule ) ? $rule : array() );
 		} catch ( \InvalidArgumentException $e ) {
@@ -265,7 +331,7 @@ final class Fields {
 		return array(
 			'start'   => $start,
 			'end'     => max( $start, $end ),
-			'all_day' => (bool) get_post_meta( $event_id, self::META . 'all_day', true ),
+			'all_day' => (bool) $get( 'all_day' ),
 			'rule'    => $rule,
 		);
 	}

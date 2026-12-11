@@ -11,6 +11,7 @@ namespace Ashbi\Events\Dates;
 
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
+use Ashbi\Events\Guests\Store as Guests;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -25,6 +26,20 @@ final class Store {
 	 * Every status but the bin.
 	 */
 	public const STATUSES = array( 'publish', 'draft', 'pending', 'future', 'private' );
+
+	/**
+	 * How many dates each event has, as far as this visit knows.
+	 *
+	 * @var array<int,int>
+	 */
+	private static array $counted = array();
+
+	/**
+	 * Events of the dates find() gave last, so a list asks how many dates they have once, not once a row.
+	 *
+	 * @var int[]
+	 */
+	private static array $listed = array();
 
 	/**
 	 * The table's name.
@@ -66,7 +81,8 @@ final class Store {
 	 * Dates to show, soonest first. With 'past', the ones that have ended, latest first.
 	 *
 	 * @param array $args from and to (UTC, 'Y-m-d H:i:s'), category (slugs, comma between), search, event_id, past,
-	 *                    any_status, status (a list), limit, offset.
+	 *                    any_status, status (a list), guests (only dates people sign up for, or that have guests),
+	 *                    limit, offset.
 	 * @return object[]
 	 */
 	public static function find( array $args ): array {
@@ -76,9 +92,30 @@ final class Store {
 		if ( isset( $args['limit'] ) ) {
 			$sql .= $wpdb->prepare( ' LIMIT %d OFFSET %d', max( 0, (int) $args['limit'] ), max( 0, (int) ( $args['offset'] ?? 0 ) ) );
 		}
-		$rows = array_map( array( self::class, 'row' ), $wpdb->get_results( $sql ) );
-		_prime_post_caches( array_values( array_unique( array_column( $rows, 'event_id' ) ) ) );
+		$rows         = array_map( array( self::class, 'row' ), $wpdb->get_results( $sql ) );
+		self::$listed = array_values( array_unique( array_column( $rows, 'event_id' ) ) );
+		_prime_post_caches( self::$listed );
 		return $rows;
+	}
+
+	/**
+	 * How many dates an event has, whenever they are.
+	 *
+	 * @param int $event_id Event.
+	 */
+	public static function how_many( int $event_id ): int {
+		global $wpdb;
+		if ( ! isset( self::$counted[ $event_id ] ) ) {
+			$ids = array_values( array_unique( array_merge( array( $event_id ), array_diff( self::$listed, array_keys( self::$counted ) ) ) ) );
+			foreach ( $ids as $id ) {
+				self::$counted[ $id ] = 0;
+			}
+			$found = $wpdb->get_results( $wpdb->prepare( 'SELECT event_id, COUNT(*) n FROM ' . self::table() . ' WHERE event_id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ') GROUP BY event_id', $ids ) );
+			foreach ( $found as $row ) {
+				self::$counted[ (int) $row->event_id ] = (int) $row->n;
+			}
+		}
+		return self::$counted[ $event_id ];
 	}
 
 	/**
@@ -118,6 +155,13 @@ final class Store {
 		}
 		if ( ! isset( $args['from'] ) && ! isset( $args['to'] ) ) {
 			$where[] = $wpdb->prepare( ! empty( $args['past'] ) ? 'd.end_utc < %s' : 'd.end_utc >= %s', gmdate( 'Y-m-d H:i:s', Sync::now() ) );
+		}
+
+		if ( ! empty( $args['guests'] ) ) {
+			$where[] = $wpdb->prepare(
+				"(d.event_id IN (SELECT pm.post_id FROM {$wpdb->postmeta} pm WHERE pm.meta_key = %s AND pm.meta_value = 'rsvp') OR d.id IN (SELECT g.date_id FROM " . Guests::table() . " g WHERE g.status != 'cancelled'))",
+				Fields::META . 'join'
+			);
 		}
 
 		if ( ! empty( $args['event_id'] ) ) {
@@ -196,7 +240,8 @@ final class Store {
 	 * Give one date its own time or place. An empty list puts it back to normal.
 	 *
 	 * @param int   $id        Date.
-	 * @param array $overrides Any of start and end ('Y-m-d H:i'), place and address.
+	 * @param array $overrides Any of start and end ('Y-m-d H:i'), place, address, capacity (0 for no limit)
+	 *                         and pinned (kept when the event moved).
 	 */
 	public static function edit_date( int $id, array $overrides ): bool {
 		$row  = self::get( $id );
@@ -204,7 +249,7 @@ final class Store {
 		if ( ! $when ) {
 			return false;
 		}
-		$overrides = array_map( 'strval', array_intersect_key( $overrides, array_flip( array( 'start', 'end', 'place', 'address' ) ) ) );
+		$overrides = array_map( 'strval', array_intersect_key( $overrides, array_flip( array( 'start', 'end', 'place', 'address', 'capacity', 'pinned' ) ) ) );
 		self::update( $row, array( 'overrides' => $overrides ? wp_json_encode( $overrides ) : null ) + Sync::times( $row->slot, $when, $overrides ) );
 		return true;
 	}
@@ -249,6 +294,7 @@ final class Store {
 	 */
 	public static function add( int $event_id, array $columns ): void {
 		global $wpdb;
+		self::$counted = array();
 		$wpdb->query(
 			$wpdb->prepare(
 				'INSERT IGNORE INTO ' . self::table() . ' (event_id, slot, start_local, end_local, start_utc, end_utc, all_day, updated_utc) VALUES (%d, %s, %s, %s, %s, %s, %d, %s)',
@@ -291,7 +337,9 @@ final class Store {
 	 */
 	public static function delete( int $id ): void {
 		global $wpdb;
+		self::$counted = array();
 		$wpdb->delete( self::table(), array( 'id' => $id ) );
+		\Ashbi\Events\Guests\Store::delete( 'date_id', $id ); // Only cancelled bookings: a date with any others is kept.
 	}
 
 	/**
@@ -301,6 +349,7 @@ final class Store {
 	 */
 	public static function delete_event( int $event_id ): void {
 		global $wpdb;
+		self::$counted = array();
 		$wpdb->delete( self::table(), array( 'event_id' => $event_id ) );
 	}
 

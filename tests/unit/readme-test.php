@@ -12,7 +12,18 @@ ok( count( explode( ',', $tags[1] ) ) <= 5, 'five tags at most' );
 foreach ( array( '== Description ==', '== Installation ==', '== Frequently Asked Questions ==', '== External services ==', '== Changelog ==' ) as $heading ) {
 	has( $heading, $readme );
 }
-has( 'RSVPs and tickets aren\'t in yet', $readme );
+// RSVPs, all of them, and nothing that isn't built yet.
+foreach ( array( 'RSVP', 'waiting list', 'reminder', 'guest list', 'CSV', 'check in', 'QR code', 'export', 'erase', '12 months', '10 minutes' ) as $word ) {
+	ok( false !== stripos( $readme, $word ), "says $word" );
+}
+foreach ( array( 'ticket', 'payment', 'pay for', 'stripe', 'woocommerce', 'aren\'t in yet' ) as $word ) {
+	ok( false === stripos( $readme, $word ), "doesn't promise $word" );
+}
+// The QR code library, and its licence.
+has( 'qrcode-generator', $readme );
+has( 'Kazuhiko Arase', $readme );
+has( 'MIT', $readme );
+has( '== Credits ==', $readme );
 has( 'only when someone clicks', $readme );
 foreach ( array( '[ashbi_events]', '[ashbi_events_design]', '[ashbi_event ', 'Match my site', 'ticks "Delete' ) as $word ) {
 	has( str_replace( 'ticks "Delete', 'Delete', $word ), $readme );

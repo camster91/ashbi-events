@@ -53,7 +53,8 @@ run( async ( browser ) => {
 		$make( "Winter market", $in( 9 ), "Craft", array( "photo" => $photo ) );
 		$make( "Choir concert", $in( 40 ), "Music" );
 		$make( "Last year", $in( -300 ), "Music" );
-		foreach ( array( "03", "12", "12", "21" ) as $d ) { $make( "Life drawing class", gmdate( "Y-m-" ) . $d, "Craft" ); }
+		// Days this month, kept clear of the next three days so they never push "Open mic night" off page one.
+		foreach ( array( 3, 12, 12, 21 ) as $d ) { $d += ( $d >= (int) gmdate( "j" ) && $d <= (int) gmdate( "j" ) + 2 ) ? 5 : 0; $make( "Life drawing class", gmdate( "Y-m-" ) . sprintf( "%02d", $d ), "Craft" ); }
 		\\Ashbi\\Events\\Dates\\Store::set_status( \\Ashbi\\Events\\Dates\\Store::rows( $off )[0]->id, "cancelled" );
 		foreach ( json_decode( base64_decode( "${ Buffer.from( JSON.stringify( pages ) ).toString( 'base64' ) }" ), true ) as $slug => $text ) {
 			$old = get_page_by_path( $slug );

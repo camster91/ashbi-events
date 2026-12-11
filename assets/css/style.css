@@ -798,3 +798,194 @@
 		position: static;
 	}
 }
+
+/* ---- Signing up ------------------------------------------------------- */
+
+.ashbev-event--signup {
+	margin-block: 2em 0;
+	scroll-margin-top: 120px; /* Clear of a theme's sticky header. */
+}
+
+.ashbev-ui .ashbev-signup {
+	max-width: 480px;
+	scroll-margin-top: 120px;
+}
+
+.ashbev-ui .ashbev-signup h2 {
+	color: inherit;
+	margin: 0 0 12px;
+}
+
+.ashbev-ui .ashbev-signup p {
+	margin: 0 0 16px;
+}
+
+.ashbev-signup__left,
+.ashbev-item__spots {
+	font-weight: 600;
+}
+
+.ashbev-signup__box label {
+	display: block;
+	font-weight: 600;
+	margin: 0 0 6px;
+}
+
+.ashbev-signup__box :is(input, select) {
+	-webkit-appearance: none;
+	appearance: none;
+	background: transparent;
+	border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+	border-radius: calc(var(--ashbev-radius) - 2px);
+	color: inherit;
+	font: inherit;
+	font-size: max(16px, 1em);
+	min-height: 48px;
+	padding: 8px 14px;
+	width: 100%;
+}
+
+.ashbev-signup__box select {
+	-webkit-appearance: auto;
+	appearance: auto;
+}
+
+.ashbev-signup__box option {
+	background: Canvas;
+	color: CanvasText;
+}
+
+.ashbev-signup__box [aria-invalid="true"] {
+	border: 2px solid currentColor;
+}
+
+.ashbev-signup__wrong {
+	display: block;
+	font-weight: 700;
+	margin-top: 6px;
+}
+
+.ashbev-signup__small {
+	font-size: 0.9em;
+}
+
+.ashbev-ui .ashbev-signup__small a {
+	color: inherit;
+	text-decoration: underline;
+}
+
+.ashbev-signup__press {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.ashbev-signup__press .ashbev-button {
+	min-height: 48px;
+}
+
+.ashbev-ui .ashbev-button.is-quiet:is(button) {
+	background: transparent;
+	border-color: color-mix(in srgb, currentColor 45%, transparent);
+	color: inherit;
+}
+
+.ashbev-ui select:focus-visible,
+.ashbev-ui summary:focus-visible {
+	outline: 3px solid currentColor;
+	outline-offset: 3px;
+}
+
+/* ---- A guest's own pages ---------------------------------------------- */
+
+.ashbev-page {
+	background: #fff;
+	color: #16181d;
+	font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	margin: 0;
+}
+
+.ashbev-page__top,
+.ashbev-page__main {
+	margin: 0 auto;
+	max-width: 560px;
+	padding: 20px;
+}
+
+.ashbev-page__top {
+	border-bottom: 1px solid #dcdfe4;
+}
+
+.ashbev-page__top a {
+	color: inherit;
+	display: inline-block;
+	font-weight: 600;
+	padding: 8px 0;
+	text-decoration: none;
+}
+
+.ashbev-page h1 {
+	font-size: clamp(1.6rem, 6vw, 2.2rem);
+	line-height: 1.15;
+	margin: 12px 0 16px;
+	overflow-wrap: anywhere;
+}
+
+.ashbev-page h1 a {
+	color: inherit;
+}
+
+.ashbev-page dd {
+	overflow-wrap: anywhere;
+}
+
+.ashbev-booking__code {
+	margin: 0 0 20px;
+	max-width: 260px;
+	text-align: center;
+}
+
+.ashbev-booking__code svg {
+	border: 1px solid #dcdfe4;
+	border-radius: 12px;
+	display: block;
+	height: auto;
+	width: 100%;
+}
+
+.ashbev-booking__code p {
+	margin: 8px 0 0;
+}
+
+.ashbev-booking__cancel {
+	margin-top: 32px;
+}
+
+.ashbev-booking__cancel summary {
+	cursor: pointer;
+	min-height: 44px;
+	padding: 10px 0;
+	text-decoration: underline;
+}
+
+.ashbev-booking__staff {
+	background: #e7f6ec;
+	border: 2px solid #1a7f37;
+	border-radius: 12px;
+	margin: 0 0 24px;
+	padding: 16px 20px;
+}
+
+.ashbev-booking__staff.is-bad {
+	background: #fff4d6;
+	border-color: #9a6700;
+}
+
+.ashbev-booking__staff p {
+	margin: 0 0 12px;
+}
+
+.ashbev-booking__staff .ashbev-button {
+	min-height: 56px;
+	width: 100%;
+}

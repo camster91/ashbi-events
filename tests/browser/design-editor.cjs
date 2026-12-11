@@ -37,7 +37,7 @@ run( async ( browser ) => {
 	} );
 	await canvas.locator( 'button:has-text("Photo card")' ).click();
 	await canvas.locator( '[data-type="ashbev/detail"]' ).first().waitFor();
-	ok( await canvas.locator( '[data-type="ashbev/detail"]' ).count() === 5, 'five details in the card' );
+	ok( await canvas.locator( '[data-type="ashbev/detail"]' ).count() === 6, 'six details in the card' );
 	await shot( page, 'design-editor' );
 
 	// Change the date line to the place.

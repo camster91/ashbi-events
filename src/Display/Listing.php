@@ -12,6 +12,7 @@ namespace Ashbi\Events\Display;
 use Ashbi\Events\Calendar\Feed;
 use Ashbi\Events\Dates\Store;
 use Ashbi\Events\Event\Fields;
+use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Event\Type;
 
 defined( 'ABSPATH' ) || exit;
@@ -295,6 +296,7 @@ final class Listing {
 		);
 		$more  = count( $rows ) > $limit;
 		$html  = '';
+		Places::prime( $rows );
 		foreach ( array_slice( $rows, 0, $limit ) as $row ) {
 			$html .= $this->item( $row, $level );
 		}
@@ -347,9 +349,12 @@ final class Listing {
 		if ( '' !== $d['summary'] ) {
 			$html .= '<p class="ashbev-item__summary">' . esc_html( $d['summary'] ) . '</p>';
 		}
+		if ( '' !== $d['spots'] ) {
+			$html .= '<p class="ashbev-item__spots">' . esc_html( $d['spots'] ) . '</p>';
+		}
 		$html .= '</div>';
 		if ( '' !== $d['join'] && ! $off && strtotime( $row->end_utc . ' UTC' ) >= \Ashbi\Events\Dates\Sync::now() ) {
-			$html .= '<div class="ashbev-item__join">' . self::join( $event, $d['name'] ) . '</div>';
+			$html .= '<div class="ashbev-item__join">' . self::join( $d['join'], Details::join_label( $row, $event ), $d['name'] ) . '</div>';
 		}
 		return sprintf( '<li class="ashbev-card ashbev-item%s">%s</li>', $off ? ' is-off' : '', $html );
 	}
@@ -357,14 +362,15 @@ final class Listing {
 	/**
 	 * The join button.
 	 *
-	 * @param array  $event Event's fields.
+	 * @param string $url   Where it goes.
+	 * @param string $label What it says.
 	 * @param string $name  Event's name, for screen readers. '' on the event's own page.
 	 */
-	public static function join( array $event, string $name = '' ): string {
+	public static function join( string $url, string $label, string $name = '' ): string {
 		return sprintf(
 			'<a class="ashbev-button" href="%s">%s%s</a>',
-			esc_url( $event['join_url'], array( 'http', 'https', 'mailto', 'tel' ) ),
-			esc_html( '' !== $event['join_label'] ? $event['join_label'] : __( 'Join', 'ashbi-events' ) ),
+			esc_url( $url, array( 'http', 'https', 'mailto', 'tel' ) ),
+			esc_html( $label ),
 			'' === $name ? '' : '<span class="ashbev-sr-only"> ' . esc_html( $name ) . '</span>'
 		);
 	}

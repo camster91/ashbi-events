@@ -16,6 +16,11 @@ function at( ?string $utc ): void {
 /** Start clean: no events, dates or categories, UTC, admin signed in. */
 function fresh( string $zone = 'UTC' ): void {
 	global $wpdb;
+	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_guests" );
+	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_mail" );
+	// Spam limits and other short-lived notes, so a test can run twice within 10 minutes.
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_%ashbev\\_%' OR option_name LIKE '\\_transient\\_timeout\\_%ashbev\\_%'" );
+	wp_cache_flush();
 	foreach ( get_posts( array( 'post_type' => 'ashbev_event', 'post_status' => array( 'any', 'trash', 'auto-draft' ), 'numberposts' => -1, 'fields' => 'ids' ) ) as $id ) {
 		wp_delete_post( $id, true );
 	}
@@ -64,4 +69,15 @@ function elsewhere( string $code ): callable {
 		proc_close( $proc );
 		return $out;
 	};
+}
+
+/** A published one-off event people sign up for, two days from now. Returns its date. */
+function rsvp( int $capacity, array $meta = array() ): object {
+	$day = gmdate( 'Y-m-d', Ashbi\Events\Dates\Sync::now() + 2 * DAY_IN_SECONDS );
+	return rows( event( $meta + array( 'start' => "$day 19:00", 'end' => "$day 21:00", 'join' => 'rsvp', 'capacity' => $capacity ) ) )[0];
+}
+
+/** Sign someone up. */
+function book( object $row, string $email, int $seats = 1 ): object {
+	return Ashbi\Events\Guests\Booking::request( $row->id, array( 'name' => 'Sam', 'email' => $email, 'seats' => $seats ) );
 }

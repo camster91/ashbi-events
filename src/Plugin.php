@@ -23,6 +23,12 @@ final class Plugin {
 		Event\Type::register();
 		Event\Access::register();
 		Dates\Sync::register();
+		Guests\Booking::register();
+		Guests\SignUp::register();
+		Guests\BookingPage::register();
+		Guests\Privacy::register();
+		Mail\Queue::register();
+		Mail\Reminders::register();
 		Display\Style::register();
 		Display\Listing::register();
 		Display\Design::register();
@@ -35,6 +41,7 @@ final class Plugin {
 			Admin\Menu::register();
 			Admin\EventList::register();
 			Admin\EventForm::register();
+			Admin\Ask::register();
 			Admin\Settings::register();
 			Admin\Studio::register();
 			Admin\QuickStart::register();

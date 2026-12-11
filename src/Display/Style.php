@@ -97,11 +97,23 @@ final class Style {
 	}
 
 	/**
+	 * The design of event pages.
+	 */
+	public static function event_page(): array {
+		/**
+		 * The design of event pages: look, corners, shadow, font, theme and accent.
+		 *
+		 * @param array $style Design.
+		 */
+		return (array) apply_filters( 'ashbev_event_page_style', (array) get_option( 'ashbev_style', array() ) );
+	}
+
+	/**
 	 * Black or white, whichever reads better on a colour. One of them always passes 4.5:1.
 	 *
 	 * @param string $hex Colour: #rgb or #rrggbb.
 	 */
-	private static function ink( string $hex ): string {
+	public static function ink( string $hex ): string {
 		$hex = ltrim( $hex, '#' );
 		if ( 3 === strlen( $hex ) ) {
 			$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];

@@ -22,6 +22,7 @@ final class Install {
 	public static function register(): void {
 		add_action( 'init', array( self::class, 'maybe_upgrade' ), 20 );
 		add_filter( 'wpmu_drop_tables', array( self::class, 'drop_with_site' ) );
+		add_action( 'wp_uninitialize_site', array( self::class, 'forget_site' ) );
 	}
 
 	/**
@@ -33,21 +34,48 @@ final class Install {
 	}
 
 	/**
-	 * The plugin was switched off.
+	 * Our scheduled jobs.
+	 *
+	 * @return string[]
+	 */
+	public static function jobs(): array {
+		return array( Dates\Sync::HOOK, Mail\Queue::HOOK, Mail\Reminders::HOOK, Guests\Privacy::HOOK );
+	}
+
+	/**
+	 * The plugin was switched off. Switching it on again sets the jobs up again.
 	 */
 	public static function deactivate(): void {
-		wp_clear_scheduled_hook( Dates\Sync::HOOK );
+		foreach ( self::jobs() as $job ) {
+			wp_unschedule_hook( $job );
+		}
 		flush_rewrite_rules( false );
 	}
 
 	/**
-	 * When a network deletes a site, our table goes too.
+	 * When a network deletes a site, our tables go too.
 	 *
 	 * @param string[] $tables Tables.
 	 */
 	public static function drop_with_site( array $tables ): array {
 		$tables[] = Dates\Store::table();
+		$tables[] = Guests\Store::table();
+		$tables[] = Mail\Queue::table();
 		return $tables;
+	}
+
+	/**
+	 * When a network deletes a site, each person's open question about emailing that site's guests goes too. Its
+	 * options go with its tables.
+	 *
+	 * @param object $site The site (WP_Site).
+	 */
+	public static function forget_site( $site ): void {
+		global $wpdb;
+		$id = is_object( $site ) ? (int) ( $site->blog_id ?? 0 ) : 0;
+		if ( $id ) {
+			delete_metadata( 'user', 0, $wpdb->get_blog_prefix( $id ) . Admin\Ask::META, '', true );
+		}
 	}
 
 	/**
@@ -67,8 +95,16 @@ final class Install {
 	 */
 	private static function set_up(): void {
 		Dates\Store::create_table();
+		Guests\Store::create_table();
+		Mail\Queue::create_table();
 		if ( ! wp_next_scheduled( Dates\Sync::HOOK ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', Dates\Sync::HOOK );
+		}
+		if ( ! wp_next_scheduled( Mail\Reminders::HOOK ) ) {
+			wp_schedule_event( time() + MINUTE_IN_SECONDS, 'hourly', Mail\Reminders::HOOK );
+		}
+		if ( ! wp_next_scheduled( Guests\Privacy::HOOK ) ) {
+			wp_schedule_event( time() + 2 * HOUR_IN_SECONDS, 'daily', Guests\Privacy::HOOK );
 		}
 		Event\Access::add();
 		self::refresh_addresses();

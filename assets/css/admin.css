@@ -336,3 +336,159 @@
 	flex-wrap: wrap;
 	gap: 8px;
 }
+
+/* Dates with guests that an edit changes. */
+.ashbev-guests-ask fieldset {
+	margin: 0 0 12px;
+	padding: 12px 16px 16px;
+	border: 1px solid #dba617;
+	border-radius: 8px;
+	background: #fcf9e8;
+}
+.ashbev-guests-ask legend {
+	float: left;
+	width: 100%;
+	font-weight: 600;
+}
+.ashbev-guests-ask legend span {
+	font-weight: 400;
+}
+.ashbev-guests-ask label {
+	display: flex;
+	clear: both;
+	gap: 8px;
+	align-items: center;
+	min-height: 44px;
+}
+
+/* "Email guests about this?" */
+.ashbev-ask {
+	border-color: #dba617;
+	border-left-width: 4px;
+}
+
+.ashbev-ask h2 {
+	font-size: 1.3em;
+	margin: 16px 0 8px;
+}
+
+.ashbev-ask ul {
+	list-style: disc;
+	margin: 0 0 16px 20px;
+}
+
+.ashbev-ask li {
+	overflow-wrap: anywhere;
+}
+
+.ashbev-ask form {
+	margin: 0;
+}
+
+@media (max-width: 480px) {
+	.ashbev-ask .ashbev-panel__do form {
+		flex: 1 1 100%;
+	}
+
+	.ashbev-ask .ashbev-panel__do .button {
+		justify-content: center;
+		width: 100%;
+	}
+}
+
+/* The guest list */
+.ashbev-guests__head {
+	align-items: flex-start;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	justify-content: space-between;
+	margin: 0 0 16px;
+}
+
+.ashbev-guests__head h2 {
+	font-size: 1.3em;
+	margin: 0 0 4px;
+	overflow-wrap: anywhere;
+}
+
+.ashbev-guests__head p {
+	margin: 0 0 4px;
+}
+
+.ashbev-guests__tools {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.ashbev-guests__numbers {
+	font-size: 15px;
+}
+
+.ashbev-guests form {
+	margin: 0;
+}
+
+.ashbev-guest .ashbev-row__what span {
+	overflow-wrap: anywhere;
+}
+
+.ashbev-admin .ashbev-tag.is-waiting {
+	background: #f0f0f1;
+	color: #1d2327;
+}
+
+.ashbev-admin .ashbev-tag.is-in {
+	background: #e6f4ea;
+	color: #0a5c2b;
+}
+
+.ashbev-guest__remove summary {
+	list-style: none;
+}
+
+.ashbev-guest__remove summary::-webkit-details-marker {
+	display: none;
+}
+
+.ashbev-guest__remove[open] {
+	flex-basis: 100%;
+}
+
+.ashbev-guest__remove p {
+	margin: 8px 0;
+}
+
+.ashbev-guests__add {
+	margin-top: 16px;
+	padding-top: 16px;
+}
+
+.ashbev-guests__add summary {
+	cursor: pointer;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.ashbev-guests__add label {
+	display: block;
+	font-weight: 600;
+	margin: 0 0 4px;
+}
+
+.ashbev-guests__add input[type="text"],
+.ashbev-guests__add input[type="email"] {
+	max-width: 360px;
+	width: 100%;
+}
+
+.ashbev-guests__add .notice {
+	margin: 12px 0 0;
+}
+
+@media (max-width: 480px) {
+	.ashbev-guest .ashbev-row__buttons {
+		width: 100%;
+	}
+}

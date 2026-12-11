@@ -61,19 +61,19 @@ final class Patterns {
 				'name'    => 'row',
 				'title'   => __( 'Simple row', 'ashbi-events' ),
 				'columns' => 1,
-				'inner'   => '<!-- wp:group {"style":{"border":{"bottom":{"width":"1px"}},"spacing":{"padding":{"bottom":"24px"},"blockGap":"24px"}},"layout":{"type":"flex","flexWrap":"wrap","justifyContent":"space-between"}} --><div class="wp-block-group" style="border-bottom-width:1px;padding-bottom:24px"><!-- wp:group {"style":{"spacing":{"blockGap":"4px"}},"layout":{"type":"flex","orientation":"vertical"}} --><div class="wp-block-group">' . $name() . $detail( 'when' ) . $detail( 'place' ) . '</div><!-- /wp:group -->' . $button . '</div><!-- /wp:group -->',
+				'inner'   => '<!-- wp:group {"style":{"border":{"bottom":{"width":"1px"}},"spacing":{"padding":{"bottom":"24px"},"blockGap":"24px"}},"layout":{"type":"flex","flexWrap":"wrap","justifyContent":"space-between"}} --><div class="wp-block-group" style="border-bottom-width:1px;padding-bottom:24px"><!-- wp:group {"style":{"spacing":{"blockGap":"4px"}},"layout":{"type":"flex","orientation":"vertical"}} --><div class="wp-block-group">' . $name() . $detail( 'when' ) . $detail( 'place' ) . $detail( 'spots' ) . '</div><!-- /wp:group -->' . $button . '</div><!-- /wp:group -->',
 			),
 			array(
 				'name'    => 'card',
 				'title'   => __( 'Photo card', 'ashbi-events' ),
 				'columns' => 3,
-				'inner'   => '<!-- wp:group {"style":{"spacing":{"blockGap":"10px"}},"layout":{"type":"default"}} --><div class="wp-block-group">' . $detail( 'photo' ) . $name() . $detail( 'when' ) . $detail( 'summary' ) . $button . '</div><!-- /wp:group -->',
+				'inner'   => '<!-- wp:group {"style":{"spacing":{"blockGap":"10px"}},"layout":{"type":"default"}} --><div class="wp-block-group">' . $detail( 'photo' ) . $name() . $detail( 'when' ) . $detail( 'summary' ) . $detail( 'spots' ) . $button . '</div><!-- /wp:group -->',
 			),
 			array(
 				'name'    => 'poster',
 				'title'   => __( 'Big poster', 'ashbi-events' ),
 				'columns' => 1,
-				'inner'   => '<!-- wp:group {"style":{"spacing":{"padding":{"top":"48px","bottom":"48px"},"blockGap":"16px"}},"layout":{"type":"default"}} --><div class="wp-block-group" style="padding-top:48px;padding-bottom:48px">' . $detail( 'when' ) . $name( 'clamp(2.5rem, 7vw, 5rem)', '1' ) . $detail( 'place' ) . $detail( 'photo' ) . $button . '</div><!-- /wp:group -->', // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+				'inner'   => '<!-- wp:group {"style":{"spacing":{"padding":{"top":"48px","bottom":"48px"},"blockGap":"16px"}},"layout":{"type":"default"}} --><div class="wp-block-group" style="padding-top:48px;padding-bottom:48px">' . $detail( 'when' ) . $name( 'clamp(2.5rem, 7vw, 5rem)', '1' ) . $detail( 'place' ) . $detail( 'photo' ) . $detail( 'spots' ) . $button . '</div><!-- /wp:group -->', // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 			),
 		);
 		foreach ( $designs as &$design ) {

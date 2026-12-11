@@ -50,9 +50,12 @@ final class Mutex {
 
 		do {
 			$token = time() . ':' . bin2hex( random_bytes( 8 ) );
+			// Under load the database may refuse with "Deadlock found". That is just "not yet": try again, quietly.
+			$quiet = $wpdb->suppress_errors( true );
 			$rows  = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic lock.
 				$wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $name, $token )
 			);
+			$wpdb->suppress_errors( $quiet );
 			if ( 1 === (int) $rows ) {
 				self::$held[ $name ] = $token;
 				wp_cache_delete( $name, 'options' );

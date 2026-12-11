@@ -136,11 +136,11 @@ final class Feed {
 	}
 
 	/**
-	 * One date, the way the writer wants it.
+	 * One date, the way the writer wants it. Emails use it too, so their files update the same event.
 	 *
 	 * @param object $row Date.
 	 */
-	private static function item( object $row ): array {
+	public static function item( object $row ): array {
 		$d    = Details::for_date( $row );
 		$post = get_post( $row->event_id );
 		return array(
