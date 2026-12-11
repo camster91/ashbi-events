@@ -133,7 +133,37 @@ run( async ( browser ) => {
 	await page.waitForURL( /ashbev_said=publish/ );
 	ok( await page.isVisible( 'text=No drafts.' ), 'all published' );
 
-	ok( errors.length === 0, 'no script errors: ' + errors.join( ' ' ) );
+	// Selling tickets (WooCommerce is on): two types, added by keyboard.
+	await page.goto( form );
+	await page.waitForLoadState( 'load' );
+	ok( ! await page.isVisible( '[name="ashbev[tickets][0][name]"]' ), 'ticket boxes hidden at first' );
+	ok( await page.locator( '[name$="[name]"][name^="ashbev[tickets]"]' ).count() === 1, 'one blank ticket row with JavaScript' );
+	await page.fill( '[name="ashbev[name]"]', 'Gala' );
+	await page.fill( '[name="ashbev[start_date]"]', '2035-04-06' );
+	await page.fill( '[name="ashbev[start_time]"]', '19:00' );
+	await page.selectOption( '[name="ashbev[join]"]', 'tickets' );
+	ok( await page.isVisible( '[name="ashbev[capacity]"]' ), 'how many can come, for tickets too' );
+	await page.focus( '[name="ashbev[tickets][0][name]"]' );
+	await page.keyboard.type( 'Adult' );
+	await page.keyboard.press( 'Tab' );
+	await page.keyboard.type( '10' );
+	await page.keyboard.press( 'Tab' );
+	await page.keyboard.press( 'Tab' );
+	ok( ( await page.evaluate( () => document.activeElement.textContent ) ).includes( 'Add another ticket' ), 'then the button for another: ' + await page.evaluate( () => document.activeElement.outerHTML.slice( 0, 120 ) ) );
+	await page.keyboard.press( 'Enter' );
+	ok( await page.evaluate( () => document.activeElement.name ) === 'ashbev[tickets][1][name]', 'a new row, ready to type in' );
+	await page.keyboard.type( 'Child' );
+	await page.keyboard.press( 'Tab' );
+	await page.keyboard.type( '5' );
+	await noSideways( page, 'tickets' );
+	await axe( page, 'tickets', { include: [ [ '.ashbev-admin' ] ], exclude: [ [ '.wp-editor-wrap' ] ] } );
+	await shot( page, 'tickets-phone' );
+	await page.tap( 'button:has-text("Publish")' );
+	await page.waitForURL( /ashbev_said=published/ );
+	const sold = php( '$e = get_page_by_path( "gala", OBJECT, "ashbev_event" ); echo wp_json_encode( array_values( array_map( static fn( $t ) => array( $t["name"], $t["price"], Ashbi\\Events\\Tickets\\Products::of( $e->ID, $t["id"] ) > 0 ), Ashbi\\Events\\Tickets\\Types::get( $e->ID ) ) ) );' );
+	ok( sold === '[["Adult","10",true],["Child","5",true]]', 'two ticket types, each with its product: ' + sold );
+
+	ok( errors.length === 0,'no script errors: ' + errors.join( ' ' ) );
 	await context.close();
 
 	// An Events manager gets to the form, and WordPress's own "Edit" leads there. No JavaScript.
