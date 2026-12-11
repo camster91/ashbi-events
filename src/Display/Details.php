@@ -13,6 +13,8 @@ use Ashbi\Events\Dates\Store;
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
+use Ashbi\Events\Guests\Places;
+use Ashbi\Events\Guests\SignUp;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -57,6 +59,8 @@ final class Details {
 	 */
 	public static function for_date( object $row ): array {
 		$event = Fields::get( $row->event_id );
+		$open  = 'rsvp' === $event['join'] && Places::is_open( $row );
+		$join  = 'link' === $event['join'] ? $event['join_url'] : '';
 		return array(
 			'name'    => $event['name'],
 			'when'    => self::when( $row ),
@@ -64,12 +68,37 @@ final class Details {
 			'time'    => self::time( $row ),
 			'place'   => self::place( $row, $event ),
 			'price'   => '', // With tickets.
-			'spots'   => '', // With RSVPs.
+			'spots'   => $open ? SignUp::spots( Places::left( $row ) ) : '',
 			'photo'   => $event['photo'] ? (string) wp_get_attachment_image_url( $event['photo'], 'large' ) : '',
 			'summary' => self::summary( $event['summary'] ? $event['summary'] : $event['description'] ),
 			'link'    => self::link( $row ),
-			'join'    => 'link' === $event['join'] ? $event['join_url'] : '',
+			'join'    => $open ? self::link( $row ) . '#' . SignUp::ID : $join,
 		);
+	}
+
+	/**
+	 * The words on the button people join with.
+	 *
+	 * @param object $row   Date.
+	 * @param array  $event The event's fields.
+	 */
+	public static function join_label( object $row, array $event ): string {
+		if ( 'rsvp' === $event['join'] && 0 === Places::left( $row ) ) {
+			return __( 'Join the waiting list', 'ashbi-events' );
+		}
+		if ( '' !== $event['join_label'] ) {
+			return $event['join_label'];
+		}
+		return 'rsvp' === $event['join'] ? __( 'Sign up', 'ashbi-events' ) : __( 'Join', 'ashbi-events' );
+	}
+
+	/**
+	 * The link to an online event, if anyone may see it. When people sign up, only they may.
+	 *
+	 * @param array $event The event's fields.
+	 */
+	public static function online_link( array $event ): string {
+		return 'rsvp' === $event['join'] ? '' : $event['online_url'];
 	}
 
 	/**

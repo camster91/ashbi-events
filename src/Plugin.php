@@ -24,6 +24,8 @@ final class Plugin {
 		Event\Access::register();
 		Dates\Sync::register();
 		Guests\Booking::register();
+		Guests\SignUp::register();
+		Guests\BookingPage::register();
 		Display\Style::register();
 		Display\Listing::register();
 		Display\Design::register();

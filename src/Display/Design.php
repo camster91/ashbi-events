@@ -11,6 +11,7 @@ namespace Ashbi\Events\Display;
 
 use Ashbi\Events\Dates\Store;
 use Ashbi\Events\Event\Fields;
+use Ashbi\Events\Guests\Places;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -86,6 +87,7 @@ final class Design {
 		// Other plugins' blocks look at the current post, so that's the event while it's drawn.
 		$before = $GLOBALS['post'] ?? null;
 		$html   = '';
+		Places::prime( $rows );
 		foreach ( $rows as $row ) {
 			Details::push( $row );
 			$GLOBALS['post'] = get_post( $row->event_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- put back below.
@@ -183,7 +185,7 @@ final class Design {
 			$link  = in_array( $show, self::LINKS, true ) ? $value : $details['link'];
 			$label = $text( 'label' );
 			if ( '' === $label ) {
-				$label = 'join' === $show ? Fields::get( $row->event_id )['join_label'] : ( 'link' === $show ? __( 'Details', 'ashbi-events' ) : $value );
+				$label = 'join' === $show ? Details::join_label( $row, Fields::get( $row->event_id ) ) : ( 'link' === $show ? __( 'Details', 'ashbi-events' ) : $value );
 			}
 			if ( '' === $label ) {
 				$label = __( 'Join', 'ashbi-events' );

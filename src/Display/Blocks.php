@@ -68,7 +68,7 @@ final class Blocks {
 		}
 		$details = array();
 		foreach ( Details::labels() as $key => $label ) {
-			if ( 'price' !== $key && 'spots' !== $key ) { // Nothing to show until there are tickets and RSVPs.
+			if ( 'price' !== $key ) { // Nothing to show until there are tickets.
 				$details[] = array( $key, $label );
 			}
 		}

@@ -14,6 +14,8 @@ use Ashbi\Events\Dates\Store;
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
+use Ashbi\Events\Guests\Places;
+use Ashbi\Events\Guests\SignUp;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -92,7 +94,8 @@ final class EventPage {
 			return $html;
 		}
 		Style::load();
-		return self::above( $row ) . $html . self::below( $row );
+		$sign = SignUp::section( $row );
+		return self::above( $row ) . $html . ( '' === $sign ? '' : self::box( 'ashbev-event--signup', $sign ) ) . self::below( $row );
 	}
 
 	/**
@@ -102,13 +105,7 @@ final class EventPage {
 	 * @param string $html  What's inside.
 	 */
 	private static function box( string $class, string $html ): string {
-		/**
-		 * The design of event pages: look, corners, shadow, font, theme and accent.
-		 *
-		 * @param array $style Design.
-		 */
-		$style = (array) apply_filters( 'ashbev_event_page_style', (array) get_option( 'ashbev_style', array() ) );
-		return sprintf( '<div %s>%s</div>', Style::wrapper( $style, 'ashbev-event ' . $class ), $html );
+		return sprintf( '<div %s>%s</div>', Style::wrapper( Style::event_page(), 'ashbev-event ' . $class ), $html );
 	}
 
 	/**
@@ -151,7 +148,9 @@ final class EventPage {
 		if ( ! $off && ! $over ) {
 			$press = '';
 			if ( 'link' === $event['join'] && '' !== $event['join_url'] ) {
-				$press .= Listing::join( $event );
+				$press .= Listing::join( $event['join_url'], Details::join_label( $row, $event ) );
+			} elseif ( Places::is_open( $row ) ) {
+				$press .= Listing::join( '#' . SignUp::ID, Details::join_label( $row, $event ) );
 			}
 			$html .= '<div class="ashbev-event__press">' . $press . self::calendar( $row ) . '</div>';
 		}
@@ -173,11 +172,13 @@ final class EventPage {
 	 *
 	 * @param object $row   Date.
 	 * @param array  $event Event's fields.
+	 * @param bool   $in    For someone who has a place.
 	 */
-	private static function place( object $row, array $event ): string {
+	public static function place( object $row, array $event, bool $in = false ): string {
 		if ( $event['online'] ) {
+			$url  = $in ? $event['online_url'] : Details::online_link( $event );
 			$live = 'cancelled' !== $row->status && ! self::over( $row );
-			return esc_html__( 'Online', 'ashbi-events' ) . ( $live && '' !== $event['online_url'] ? sprintf( ' · <a href="%s">%s</a>', esc_url( $event['online_url'] ), esc_html__( 'Open the link', 'ashbi-events' ) ) : '' );
+			return esc_html__( 'Online', 'ashbi-events' ) . ( $live && '' !== $url ? sprintf( ' · <a href="%s">%s</a>', esc_url( $url ), esc_html__( 'Open the link', 'ashbi-events' ) ) : '' );
 		}
 		$address = Details::address( $row, $event );
 		$html    = esc_html( Details::place( $row, $event ) );
@@ -197,7 +198,7 @@ final class EventPage {
 	 *
 	 * @param object $row Date.
 	 */
-	private static function calendar( object $row ): string {
+	public static function calendar( object $row ): string {
 		$link = static fn( string $url, string $text, string $more = '' ): string => sprintf( '<li><a href="%s"%s>%s</a></li>', esc_url( $url, array( 'http', 'https', 'webcal' ) ), $more, esc_html( $text ) );
 		return '<details class="ashbev-event__add"><summary class="ashbev-button is-quiet">' . esc_html__( 'Add to calendar', 'ashbi-events' ) . '</summary><ul>'
 			. $link( Feed::date_url( $row->id ), __( 'Apple, Outlook and others', 'ashbi-events' ), ' rel="nofollow"' )
@@ -293,9 +294,10 @@ final class EventPage {
 			),
 		);
 		if ( $event['online'] ) {
+			$online          = Details::online_link( $event );
 			$out['location'] = array(
 				'@type' => 'VirtualLocation',
-				'url'   => '' === $event['online_url'] ? $d['link'] : $event['online_url'],
+				'url'   => '' === $online ? $d['link'] : $online,
 			);
 		} elseif ( '' !== $d['place'] ) {
 			$address         = Details::address( $row, $event );
