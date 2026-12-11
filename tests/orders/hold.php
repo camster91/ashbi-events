@@ -193,8 +193,9 @@ same( 0, Places::left( $w, true ) );
 WC()->session->set( 'order_awaiting_payment', null );
 WC()->cart->empty_cart();
 
-// The block checkout, for real, through the Store API. Loading the checkout makes a draft order: that holds nothing.
-// Placing it does, at the moment it's placed, before it's paid.
+// The block checkout, for real, through the Store API. Loading the checkout may make a draft order (WooCommerce before
+// 10.8 does): that holds nothing. Placing it does, at the moment it's placed, before it's paid. When the Store API says
+// it was placed, the order is still a draft in WooCommerce 9.0, and already "pending" in newer ones.
 $address = array(
 	'first_name' => 'Sam',
 	'last_name'  => 'Lee',
@@ -224,8 +225,9 @@ $store   = static function ( string $method, array $sent = array() ): WP_REST_Re
 $answer  = static fn( WP_REST_Response $response ): array => array( $response->get_status(), (string) ( $response->get_data()['code'] ?? '' ), (string) ( $response->get_data()['message'] ?? '' ) );
 $seen    = array();
 $look    = static function ( $order ) use ( &$seen ): void {
-	$seen[] = $order instanceof WC_Order ? $order->get_status() : gettype( $order );
+	$seen[ $order instanceof WC_Order ? $order->get_id() : 0 ] = $order instanceof WC_Order ? $order->get_status() : gettype( $order );
 };
+$placing = static fn( array $seen ): bool => 1 === count( $seen ) && in_array( reset( $seen ), array( 'checkout-draft', 'pending' ), true );
 add_action( 'woocommerce_store_api_checkout_order_processed', $look, 1 );
 wc_load_cart();
 wc_clear_notices();
@@ -236,12 +238,15 @@ same( 2, WC()->cart->get_cart_contents_count() );
 $page = $store( 'GET' );
 same( 200, $page->get_status(), 'the checkout loads: ' . implode( ' ', $answer( $page ) ) );
 $draft_id = (int) WC()->session->get( 'store_api_draft_order' );
-same( 'checkout-draft', $draft_id && wc_get_order( $draft_id ) ? wc_get_order( $draft_id )->get_status() : '', 'loading the checkout makes a draft order' );
-same( 3, Places::left( $s, true ), 'a draft order holds nothing' );
+if ( $draft_id ) {
+	same( 'checkout-draft', wc_get_order( $draft_id ) ? wc_get_order( $draft_id )->get_status() : '', 'loading the checkout made a draft order' );
+}
+same( 3, Places::left( $s, true ), 'loading the checkout holds nothing' );
 same( array(), $seen );
 $placed = $store( 'POST', $body );
 same( array( 200, '', '' ), $answer( $placed ), 'the block checkout places the order' );
-same( array( 'checkout-draft' ), $seen, 'the order is still a draft when the Store API says it was placed' );
+ok( $placing( $seen ), 'the Store API says it was placed once, before it\'s paid: ' . wp_json_encode( $seen ) );
+$draft_id = (int) array_key_first( $seen );
 same( $draft_id, (int) ( $placed->get_data()['order_id'] ?? 0 ) );
 same( 1, Places::left( $s, true ), 'placing it with the block checkout holds its seats' );
 same( 'on-hold', wc_get_order( $draft_id )->get_status() );
@@ -259,9 +264,9 @@ add_action( 'woocommerce_store_api_checkout_order_processed', $rush, 5 );
 $full = $store( 'POST', $body );
 remove_action( 'woocommerce_store_api_checkout_order_processed', $rush, 5 );
 same( array( 409, 'ashbev_full', $taken ), $answer( $full ), 'the block checkout says why' );
-same( array( 'checkout-draft' ), $seen );
-$late = wc_get_order( (int) WC()->session->get( 'store_api_draft_order' ) );
-same( 'checkout-draft', $late ? $late->get_status() : '', 'not paid' );
+ok( $placing( $seen ), 'placed once: ' . wp_json_encode( $seen ) );
+$late = wc_get_order( (int) array_key_first( $seen ) );
+ok( $late && in_array( $late->get_status(), array( 'checkout-draft', 'pending' ), true ), 'not paid' );
 same( array(), $late ? $mine( $late ) : array( 'no order' ) );
 same( 0, Places::left( $f, true ) );
 remove_action( 'woocommerce_store_api_checkout_order_processed', $look, 1 );
