@@ -11,6 +11,7 @@ namespace Ashbi\Events\Dates;
 
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
+use Ashbi\Events\Guests\Store as Guests;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -66,7 +67,8 @@ final class Store {
 	 * Dates to show, soonest first. With 'past', the ones that have ended, latest first.
 	 *
 	 * @param array $args from and to (UTC, 'Y-m-d H:i:s'), category (slugs, comma between), search, event_id, past,
-	 *                    any_status, status (a list), limit, offset.
+	 *                    any_status, status (a list), guests (only dates people sign up for, or that have guests),
+	 *                    limit, offset.
 	 * @return object[]
 	 */
 	public static function find( array $args ): array {
@@ -118,6 +120,13 @@ final class Store {
 		}
 		if ( ! isset( $args['from'] ) && ! isset( $args['to'] ) ) {
 			$where[] = $wpdb->prepare( ! empty( $args['past'] ) ? 'd.end_utc < %s' : 'd.end_utc >= %s', gmdate( 'Y-m-d H:i:s', Sync::now() ) );
+		}
+
+		if ( ! empty( $args['guests'] ) ) {
+			$where[] = $wpdb->prepare(
+				"(d.event_id IN (SELECT pm.post_id FROM {$wpdb->postmeta} pm WHERE pm.meta_key = %s AND pm.meta_value = 'rsvp') OR d.id IN (SELECT g.date_id FROM " . Guests::table() . " g WHERE g.status != 'cancelled'))",
+				Fields::META . 'join'
+			);
 		}
 
 		if ( ! empty( $args['event_id'] ) ) {

@@ -172,10 +172,11 @@ final class Queue {
 	}
 
 	/**
-	 * Which of these bookings missed an email.
+	 * Which of these bookings missed their latest email. One that failed and was followed by one that went isn't
+	 * counted: they've heard from us since, with their link.
 	 *
 	 * @param int[] $guest_ids Bookings.
-	 * @return array<int,int> The latest email that didn't send, by booking.
+	 * @return array<int,int> The email that didn't send, by booking.
 	 */
 	public static function failed( array $guest_ids ): array {
 		global $wpdb;
@@ -184,7 +185,8 @@ final class Queue {
 			return array();
 		}
 		$out = array();
-		foreach ( $wpdb->get_results( 'SELECT guest_id, MAX(id) id FROM ' . self::table() . " WHERE state = 'failed' AND guest_id IN (" . implode( ',', $guest_ids ) . ') GROUP BY guest_id' ) as $row ) {
+		$table = self::table();
+		foreach ( $wpdb->get_results( "SELECT m.guest_id, m.id FROM {$table} m JOIN (SELECT MAX(id) id FROM {$table} WHERE guest_id IN (" . implode( ',', $guest_ids ) . ") GROUP BY guest_id) latest ON latest.id = m.id WHERE m.state = 'failed'" ) as $row ) {
 			$out[ (int) $row->guest_id ] = (int) $row->id;
 		}
 		return $out;

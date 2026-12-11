@@ -14,6 +14,7 @@ use Ashbi\Events\Display\Details;
 use Ashbi\Events\Event\Access;
 use Ashbi\Events\Guests\Store as Guests;
 use Ashbi\Events\Guests\Booking;
+use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
@@ -144,7 +145,8 @@ final class EventList {
 		if ( ! $rows ) {
 			return self::nothing( '' !== $search ? __( 'No events match. Try fewer words.', 'ashbi-events' ) : ( $tab ? __( 'No past events yet.', 'ashbi-events' ) : __( 'Nothing coming up. Add an event, or check your drafts.', 'ashbi-events' ) ) );
 		}
-		$html = '<ul class="ashbev-rows">';
+		$counts = Guests::seats( array_column( $rows, 'id' ) );
+		$html   = '<ul class="ashbev-rows">';
 		foreach ( $rows as $row ) {
 			$name  = get_post_field( 'post_title', $row->event_id );
 			$name  = wp_specialchars_decode( $name, ENT_QUOTES );
@@ -162,6 +164,10 @@ final class EventList {
 				$meta = '<strong class="ashbev-tag">' . esc_html__( 'Cancelled', 'ashbi-events' ) . '</strong> ' . $meta;
 			}
 			$buttons = sprintf( '<a class="button" href="%s">%s</a>', esc_url( $edit ), self::label( __( 'Edit', 'ashbi-events' ), $name ) );
+			if ( Places::takes( $row->event_id ) || $counts[ $row->id ]['bookings'] ) {
+				/* translators: %d: how many bookings. */
+				$buttons .= sprintf( '<a class="button" href="%s">%s</a>', esc_url( Menu::url( GuestList::PAGE, array( 'date' => $row->id ) ) ), self::label( sprintf( __( 'Guests (%d)', 'ashbi-events' ), $counts[ $row->id ]['bookings'] ), $name ) );
+			}
 			$buttons .= self::button( 'duplicate', __( 'Duplicate', 'ashbi-events' ), $name );
 			if ( ! $tab ) {
 				$buttons .= $off ? self::button( 'restore', __( 'Restore', 'ashbi-events' ), $name ) : self::button( 'cancel', __( 'Cancel', 'ashbi-events' ), $name );

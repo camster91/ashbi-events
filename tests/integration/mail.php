@@ -188,7 +188,7 @@ at( gmdate( 'Y-m-d H:i:s', time() + 11 * MINUTE_IN_SECONDS ) );
 Queue::run();
 at( null );
 same( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ashbev_mail WHERE state = 'sending'" ), 'not stuck for ever' );
-same( 2, count( Queue::failed( $ids ) ), 'the stuck one shows as missed, with the earlier one' );
+same( array( $ids[2] ), array_keys( Queue::failed( $ids ) ), 'the stuck one shows as missed; the earlier one doesn\'t, as a later email to them went' );
 wp_clear_scheduled_hook( 'ashbev_mail' );
 Reminders::run();
 same( false, wp_next_scheduled( 'ashbev_mail' ), 'nothing to do, nothing scheduled' );
