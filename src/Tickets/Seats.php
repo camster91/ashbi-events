@@ -124,17 +124,83 @@ final class Seats {
 			static function () use ( $order_id ): int {
 				$freed = 0;
 				foreach ( self::held( $order_id ) as $guest ) {
-					if ( Guests::update( $guest->id, array( 'status' => 'cancelled' ), array( 'status' => 'held' ) ) ) {
-						$tickets = array_filter( Store::for_guest( $guest->id ), static fn( object $ticket ): bool => 'held' === $ticket->status );
-						Store::set( array_column( $tickets, 'id' ), 'cancelled' );
-						$freed += $guest->seats;
-					}
+					$freed += self::drop( $guest ) ? $guest->seats : 0;
 				}
 				return $freed;
 			}
 		);
 		Places::forget();
 		return $freed;
+	}
+
+	/**
+	 * An order is paid: its tickets become valid, once. A hold that hasn't run out becomes a booking. One that ran out
+	 * or was let go, or an order that never held, gets tickets only if there's still room, unless $over says to go over
+	 * capacity. A date that's gone or cancelled gets none, and its held seats are let go. What happened is decided inside
+	 * the locks from the bookings and tickets themselves, so paying twice, or from two places at once, issues once.
+	 *
+	 * @param int    $order_id Order.
+	 * @param array  $lines    List of array{item:int,date:int,type:string,qty:int}. Lines with no type are skipped.
+	 * @param array  $who      name and email, from the order.
+	 * @param string $pay      '' or 'door' (pay at the door).
+	 * @param bool   $over     Issue them even if the date is full.
+	 * @return array<int,string> By date: issued, already, full or off.
+	 * @throws \RuntimeException When too many people are buying at once.
+	 */
+	public static function issue( int $order_id, array $lines, array $who, string $pay = '', bool $over = false ): array {
+		$want   = array();
+		$items  = array();
+		$events = array();
+		$out    = array();
+		foreach ( $lines as $line ) {
+			$date  = (int) ( $line['date'] ?? 0 );
+			$type  = (string) ( $line['type'] ?? '' );
+			$count = (int) ( $line['qty'] ?? 0 );
+			if ( $count < 1 || '' === $type || $date < 1 ) {
+				continue;
+			}
+			$row = Dates::get( $date );
+			if ( $row ) {
+				$events[] = $row->event_id;
+			}
+			$want[ $date ][ $type ] = ( $want[ $date ][ $type ] ?? 0 ) + $count;
+			$items[ $date ][]       = array( (int) ( $line['item'] ?? 0 ), $type, $count );
+		}
+		foreach ( Guests::for_orders( array( $order_id ) ) as $guest ) {
+			$events[] = $guest->event_id;
+		}
+		if ( ! $want ) {
+			return $out;
+		}
+		if ( ! $events ) {
+			return array_fill_keys( array_keys( $want ), 'off' ); // None of its dates are here any more.
+		}
+		$who  = array(
+			'name'  => mb_substr( sanitize_text_field( (string) ( $who['name'] ?? '' ) ), 0, 100 ),
+			'email' => mb_substr( strtolower( trim( (string) ( $who['email'] ?? '' ) ) ), 0, 191 ),
+		);
+		$pay  = 'door' === $pay ? 'door' : '';
+		$news = array();
+		$out  = self::under( $events, static fn(): array => self::issuing( $order_id, $want, $items, $who, $pay, $over, $news ) );
+		Places::forget();
+		foreach ( $news as $id ) {
+			$guest = Guests::get( $id );
+			if ( $guest ) {
+				$guest->quiet = true; // WooCommerce's own order email carries the link.
+				do_action( 'ashbev_booking', $guest, 'booked' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- ours, explained in Booking.
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * An order is fully paid now, as a cash-on-delivery order is once it's completed: its tickets aren't "pay at the
+	 * door" any more. Changes no seats.
+	 *
+	 * @param int $order_id Order.
+	 */
+	public static function settled( int $order_id ): void {
+		Store::paid( $order_id );
 	}
 
 	/**
@@ -261,6 +327,113 @@ final class Seats {
 			}
 		}
 		Guests::remove( array_column( $old, 'id' ) );
+		return true;
+	}
+
+	/**
+	 * Issue's work, inside the locks.
+	 *
+	 * @param int                          $order_id Order.
+	 * @param array<int,array<string,int>> $want     By date: ticket type id => how many.
+	 * @param array<int,array>             $items    By date: order line, type and how many.
+	 * @param array                        $who      name and email.
+	 * @param string                       $pay      '' or 'door'.
+	 * @param bool                         $over     Don't check for room.
+	 * @param int[]                        $news     Bookings made, to tell about once the locks are let go.
+	 * @return array<int,string>
+	 */
+	private static function issuing( int $order_id, array $want, array $items, array $who, string $pay, bool $over, array &$news ): array {
+		$now   = Guests::utc();
+		$mine  = array();
+		$valid = array();
+		foreach ( Guests::for_orders( array( $order_id ) ) as $guest ) {
+			$mine[ $guest->date_id ][] = $guest;
+		}
+		foreach ( Store::for_order( $order_id ) as $ticket ) {
+			if ( 'valid' === $ticket->status ) {
+				$valid[ $ticket->date_id ] = true;
+			}
+		}
+		$out = array();
+		foreach ( $want as $date => $types ) {
+			$guests = $mine[ $date ] ?? array();
+			if ( isset( $valid[ $date ] ) || in_array( 'booked', array_column( $guests, 'status' ), true ) ) {
+				$out[ $date ] = 'already';
+				continue;
+			}
+			$held = null;
+			foreach ( $guests as $guest ) {
+				$held = 'held' === $guest->status ? $guest : $held;
+			}
+			$row  = Dates::get( $date ); // It may have changed while we waited.
+			$live = $held && ( null === $held->until_utc || $held->until_utc > $now );
+			if ( ! $row || 'on' !== $row->status ) {
+				$out[ $date ] = 'off';
+			} elseif ( ! $live && ! $over && self::wrong( $row, $types, array( $order_id ) ) ) {
+				$out[ $date ] = 'full';
+			}
+			if ( isset( $out[ $date ] ) ) {
+				if ( $held ) {
+					self::drop( $held );
+				}
+				continue;
+			}
+			$booked = array(
+				'status'    => 'booked',
+				'place_utc' => $now,
+				'until_utc' => null,
+			);
+			if ( $held && Guests::update( $held->id, $booked, array( 'status' => 'held' ) ) ) {
+				$tickets = array_filter( Store::for_guest( $held->id ), static fn( object $ticket ): bool => 'held' === $ticket->status );
+				Store::set( array_column( $tickets, 'id' ), 'valid', $pay );
+				$news[]       = $held->id;
+				$out[ $date ] = 'issued';
+				continue;
+			}
+			if ( $held ) {
+				self::drop( $held ); // Changed under us, which the lock should make impossible: start again from nothing.
+			}
+			$guest = Guests::add(
+				$who + $booked + array(
+					'date_id'  => $row->id,
+					'event_id' => $row->event_id,
+					'seats'    => array_sum( $types ),
+					'source'   => 'order',
+					'order_id' => $order_id,
+				)
+			);
+			if ( ! $guest ) {
+				throw new \RuntimeException( 'busy' );
+			}
+			foreach ( $items[ $date ] as [ $item, $type, $count ] ) {
+				Store::add( $guest->id, $order_id, $item, $row->id, $type, $count, 'valid', $pay );
+			}
+			$news[]       = $guest->id;
+			$out[ $date ] = 'issued';
+		}
+		// Seats it held for dates it no longer has: paid, it won't let them go by itself.
+		foreach ( array_diff_key( $mine, $want ) as $guests ) {
+			foreach ( $guests as $guest ) {
+				if ( 'held' === $guest->status ) {
+					self::drop( $guest );
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Let one held booking's seats go.
+	 *
+	 * @param object $guest Booking.
+	 * @return bool Whether it was still held.
+	 */
+	private static function drop( object $guest ): bool {
+		if ( ! Guests::update( $guest->id, array( 'status' => 'cancelled' ), array( 'status' => 'held' ) ) ) {
+			return false;
+		}
+		$tickets = array_filter( Store::for_guest( $guest->id ), static fn( object $ticket ): bool => 'held' === $ticket->status );
+		Store::set( array_column( $tickets, 'id' ), 'cancelled' );
 		return true;
 	}
 

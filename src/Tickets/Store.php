@@ -59,7 +59,7 @@ final class Store {
 	}
 
 	/**
-	 * Add held tickets, one a seat.
+	 * Add tickets, one a seat: held, unless said otherwise.
 	 *
 	 * @param int    $guest_id The booking.
 	 * @param int    $order_id The order.
@@ -67,9 +67,11 @@ final class Store {
 	 * @param int    $date_id  The date.
 	 * @param string $type     The ticket type's id.
 	 * @param int    $count    How many.
+	 * @param string $status   'held' or 'valid'.
+	 * @param string $pay      '' or 'door' (pay at the door).
 	 * @return int[] The new tickets.
 	 */
-	public static function add( int $guest_id, int $order_id, int $item_id, int $date_id, string $type, int $count ): array {
+	public static function add( int $guest_id, int $order_id, int $item_id, int $date_id, string $type, int $count, string $status = 'held', string $pay = '' ): array {
 		global $wpdb;
 		$ids = array();
 		for ( $i = 0; $i < $count; $i++ ) {
@@ -82,10 +84,11 @@ final class Store {
 					'date_id'     => $date_id,
 					'type'        => $type,
 					'token'       => bin2hex( random_bytes( 16 ) ),
-					'status'      => 'held',
+					'status'      => 'valid' === $status ? 'valid' : 'held',
+					'pay'         => 'door' === $pay ? 'door' : '',
 					'created_utc' => Guests::utc(),
 				),
-				array( '%d', '%d', '%d', '%d', '%s', '%s', '%s', '%s' )
+				array( '%d', '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s' )
 			);
 			if ( $made ) {
 				$ids[] = (int) $wpdb->insert_id;
@@ -160,6 +163,17 @@ final class Store {
 			$sql .= $wpdb->prepare( ', pay = %s', 'door' === $pay ? 'door' : '' );
 		}
 		return (int) $wpdb->query( $sql . ' WHERE id IN (' . implode( ',', $ids ) . ')' );
+	}
+
+	/**
+	 * An order's tickets are paid for now: none is "pay at the door" any more.
+	 *
+	 * @param int $order_id Order.
+	 * @return int How many changed.
+	 */
+	public static function paid( int $order_id ): int {
+		global $wpdb;
+		return (int) $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table() . " SET pay = '' WHERE order_id = %d AND pay = 'door'", $order_id ) );
 	}
 
 	/**

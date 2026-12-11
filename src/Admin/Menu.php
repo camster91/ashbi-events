@@ -125,6 +125,8 @@ final class Menu {
 			'resent'       => __( 'Email sent.', 'ashbi-events' ),
 			'resent_all'   => __( 'We\'re sending those emails again. They go out a few at a time. If any still don\'t send, they\'ll show here.', 'ashbi-events' ),
 			'not_sent'     => __( 'The email still didn\'t send. Check your site\'s email settings, or contact them another way.', 'ashbi-events' ),
+			'issued'       => __( 'Tickets issued. That date now has more people than its capacity.', 'ashbi-events' ),
+			'unpaid'       => __( 'That order isn\'t paid now, so no tickets were issued. Check it in WooCommerce.', 'ashbi-events' ),
 			'not_needed'   => __( 'That email is out of date now, so it wasn\'t sent. For example, their booking or the date has changed since. Nothing else is needed.', 'ashbi-events' ),
 		);
 		if ( ! isset( $messages[ $said ] ) ) {
@@ -135,7 +137,7 @@ final class Menu {
 		if ( 'published' === $said && Type::POST === get_post_type( $id ) ) {
 			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( $id ) ), esc_html__( 'See it', 'ashbi-events' ) );
 		}
-		$kind = in_array( $said, array( 'none', 'failed', 'guests', 'not_sent', 'added_unsent' ), true ) ? 'warning' : 'success';
+		$kind = in_array( $said, array( 'none', 'failed', 'guests', 'not_sent', 'added_unsent', 'unpaid' ), true ) ? 'warning' : 'success';
 		if ( 'page_live' === $said && QuickStart::page() ) {
 			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( QuickStart::page() ) ), esc_html__( 'See it', 'ashbi-events' ) );
 		}

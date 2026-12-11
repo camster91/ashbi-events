@@ -17,6 +17,7 @@ use Ashbi\Events\Guests\Booking;
 use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Guests\Store;
 use Ashbi\Events\Mail\Queue;
+use Ashbi\Events\Tickets\Needs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -242,7 +243,7 @@ final class GuestList {
 			printf( '<div class="ashbev-studio__actions"><a class="button" href="%s">%s</a></div>', esc_url( Menu::url( self::PAGE ) ), esc_html__( 'All dates', 'ashbi-events' ) );
 		}
 		echo '</div>';
-		echo Menu::notice(), self::unsent(), self::html( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
+		echo Menu::notice(), self::unsent(), Needs::panel(), self::html( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
 		echo '</div>';
 	}
 
