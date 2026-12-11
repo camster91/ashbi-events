@@ -131,8 +131,8 @@ final class Types {
 		}
 		if ( ! $taken ) {
 			$by_name = array();
-			foreach ( $old as $id => $type ) {
-				$by_name[ strtolower( $type['name'] ) ] ??= $id;
+			foreach ( $old as $type ) {
+				$by_name[ strtolower( $type['name'] ) ] ??= $type['id'];
 			}
 			foreach ( $rows as $i => $row ) {
 				$id = $by_name[ strtolower( $row['name'] ) ] ?? '';
@@ -146,7 +146,7 @@ final class Types {
 			if ( '' === $ids[ $i ] ) {
 				do {
 					$id = bin2hex( random_bytes( 4 ) );
-				} while ( isset( $taken[ $id ] ) || isset( $old[ $id ] ) );
+				} while ( ctype_digit( $id ) || isset( $taken[ $id ] ) || isset( $old[ $id ] ) ); // All digits would turn into a number as an array key.
 				$claim( $i, $id );
 			}
 			$out[ $ids[ $i ] ] = array( 'id' => $ids[ $i ] ) + $row;

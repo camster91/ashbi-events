@@ -107,6 +107,13 @@ $now = Types::get( $id );
 same( array( 'Child', 'Senior' ), array_column( $now, 'name' ) );
 same( $ids[1], array_keys( $now )[0], 'by name, when no row sends an id' );
 ok( ! isset( $now[ $was ] ), 'never by place: Senior is new, not Adult renamed' );
+$made = array();
+for ( $i = 0; $i < 300; $i++ ) {
+	$made[] = (string) array_key_first( Types::settle( array( array( 'id' => '', 'name' => 'A', 'price' => '1', 'limit' => 0 ) ), array() ) );
+}
+same( array(), array_filter( $made, 'ctype_digit' ), 'new ids are never all digits, which PHP would make numbers as array keys' );
+$digits = array( 'id' => '12345678', 'name' => 'Adult', 'price' => '1', 'limit' => 0 );
+same( array( '12345678' ), array_map( 'strval', array_keys( Types::settle( array( array( 'id' => '' ) + $digits ), array( '12345678' => $digits ) ) ) ), 'an old all-digit id is still found by name' );
 Fields::save( $id, $gala + array( 'tickets' => array( array( 'id' => 'abcdef12' ) + $two[0], $two[1] ) ) );
 ok( ! isset( Types::get( $id )['abcdef12'] ), 'an id it never gave out is not taken' );
 Fields::save( $id, $gala + array( 'tickets' => $two ) );
