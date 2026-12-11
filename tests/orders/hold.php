@@ -50,16 +50,12 @@ same( array( 'cancelled' ), wp_list_pluck( Tickets\Store::for_order( $b->get_id(
 at( null );
 
 // The last seat, from five processes at once: exactly one holds it.
-for ( $race = 1; $race <= 10; $race++ ) { // TEMPORARY: ten times running, to prove it.
-$started = microtime( true );
 $one  = tickets( 1 );
 $go   = array_map( static fn( $i ) => elsewhere( "require '" . dirname( __DIR__ ) . "/wp.php'; echo is_wp_error( buy( Ashbi\\Events\\Dates\\Store::get( {$one->id} ), array( 'Adult' => 1 ) ) ) ? 'no' : 'yes';" ), range( 1, 5 ) );
 $said = array_count_values( array_map( static fn( $wait ) => trim( $wait() ), $go ) );
 ksort( $said );
-same( array( 'no' => 4, 'yes' => 1 ), $said, "race {$race}" );
+same( array( 'no' => 4, 'yes' => 1 ), $said );
 same( 0, Places::left( $one, true ) );
-fwrite( STDERR, sprintf( "RACE %d: %s in %.1fs\n", $race, wp_json_encode( $said ), microtime( true ) - $started ) );
-}
 
 // Hold stock 0 or blank: 60 minutes.
 update_option( 'woocommerce_hold_stock_minutes', '0' );
