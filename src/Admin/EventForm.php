@@ -13,6 +13,8 @@ use Ashbi\Events\Dates\Store;
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Display\Details;
 use Ashbi\Events\Event\Access;
+use Ashbi\Events\Guests\Booking;
+use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
 
@@ -38,6 +40,13 @@ final class EventForm {
 	 * @var array<string,string>
 	 */
 	private static array $wrong = array();
+
+	/**
+	 * Dates with guests to ask about, as Sync::questions().
+	 *
+	 * @var array
+	 */
+	private static array $asks = array();
 
 	/**
 	 * Hook in.
@@ -181,11 +190,13 @@ final class EventForm {
 		) + $raw;
 
 		$status = isset( $_POST['save'] ) && 'publish' === $_POST['save'] && current_user_can( 'publish_ashbev_events' ) ? 'publish' : 'draft'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in load().
-		$saved  = self::$wrong ? new \WP_Error() : Fields::save( $id, $sent, $status );
+		$picked = array_filter( (array) ( $raw['guests'] ?? array() ), 'is_string' );
+		$saved  = self::$wrong ? new \WP_Error() : Fields::save( $id, $sent, $status, $picked );
 		if ( is_wp_error( $saved ) ) {
 			foreach ( $saved->get_error_codes() as $code ) {
 				self::$wrong[ $code ] = $saved->get_error_message( $code );
 			}
+			self::$asks  = (array) $saved->get_error_data( 'guests' );
 			self::$typed = $raw;
 			return;
 		}
@@ -237,7 +248,9 @@ final class EventForm {
 					'end'     => self::end( $raw, $field ),
 					'place'   => $field( 'place' ),
 					'address' => $field( 'address' ),
-				)
+					'join'    => $event['join'],
+					'capacity' => $field( 'capacity' ),
+				) + ( 'link' === $event['join'] ? array( 'join_url' => $event['join_url'] ) : array() )
 			);
 			if ( is_wp_error( $checked ) ) {
 				foreach ( $checked->get_error_codes() as $code ) {
@@ -258,8 +271,21 @@ final class EventForm {
 					$own[ $key ] = $checked[ $key ];
 				}
 			}
+			if ( isset( $checked['capacity'] ) && $checked['capacity'] !== $event['capacity'] ) {
+				$own['capacity'] = $checked['capacity'];
+			}
+			if ( isset( $row->overrides['pinned'] ) ) {
+				$own['pinned'] = '1';
+			}
 		}
-		Store::edit_date( $row->id, $own );
+		try {
+			Sync::locked( $row->event_id, static fn() => Store::edit_date( $row->id, $own ) );
+		} catch ( \RuntimeException $e ) {
+			self::$wrong['busy'] = $e->getMessage();
+			self::$typed         = $raw;
+			return;
+		}
+		Booking::refill( $row->event_id ); // There may be more room.
 		wp_safe_redirect( Menu::url( Menu::TOP, array( 'ashbev_said' => 'date' ) ) );
 		exit;
 	}
@@ -539,6 +565,7 @@ final class EventForm {
 			array(
 				'place'   => $row->overrides['place'] ?? $event['place'],
 				'address' => $row->overrides['address'] ?? $event['address'],
+				'capacity' => (string) ( Places::capacity( $row ) ?? '' ),
 			)
 		);
 		if ( self::$typed ) {
@@ -554,6 +581,9 @@ final class EventForm {
 		if ( ! $event['online'] ) {
 			self::box( 'place', __( 'Place', 'ashbi-events' ), $f['place'] );
 			self::box( 'address', __( 'Address', 'ashbi-events' ), $f['address'] );
+		}
+		if ( 'rsvp' === $event['join'] ) {
+			self::capacity( (string) $f['capacity'] );
 		}
 		if ( $row->overrides ) {
 			self::tick( '[reset]', __( 'Forget these changes: make this date like the others', 'ashbi-events' ), '1', false );
@@ -574,6 +604,7 @@ final class EventForm {
 			self::split( $event['start'], $event['end'], $event['all_day'] ),
 			array(
 				'new_category' => '',
+				'capacity'     => $event['capacity'] ? (string) $event['capacity'] : '',
 				'repeat'       => $rule + array(
 					'interval' => '1',
 					'days'     => array(),
@@ -622,6 +653,7 @@ final class EventForm {
 
 		self::problems();
 		self::open( $id, true );
+		self::guests();
 
 		self::section( __( 'What', 'ashbi-events' ) );
 		self::box( 'name', __( 'Name', 'ashbi-events' ), (string) $f['name'], 'text', '', 'required autocomplete="off"' );
@@ -638,7 +670,7 @@ final class EventForm {
 		self::box( 'place', __( 'Place', 'ashbi-events' ), $f['place'], 'text', __( 'Such as "The Old Mill".', 'ashbi-events' ) );
 		self::box( 'address', __( 'Address', 'ashbi-events' ), $f['address'], 'text', __( 'Adds a Directions link.', 'ashbi-events' ) );
 		echo '</div><div data-ashbev-when="online">';
-		self::box( 'online_url', __( 'Link to join online', 'ashbi-events' ), $f['online_url'], 'text', __( 'Anyone who sees the event can see this link.', 'ashbi-events' ), 'inputmode="url"' );
+		self::box( 'online_url', __( 'Link to join online', 'ashbi-events' ), $f['online_url'], 'text', __( 'Anyone who sees the event can see this link. If people sign up here, only they can.', 'ashbi-events' ), 'inputmode="url"' );
 		echo '</div></fieldset>';
 
 		self::section( __( 'About', 'ashbi-events' ) );
@@ -665,13 +697,18 @@ final class EventForm {
 			__( 'To come along, people', 'ashbi-events' ),
 			array(
 				'none' => __( 'Just turn up', 'ashbi-events' ),
+				'rsvp' => __( 'Sign up here (RSVP)', 'ashbi-events' ),
 				'link' => __( 'Use a link to another site', 'ashbi-events' ),
 			),
 			(string) $f['join']
 		);
 		echo '<div data-ashbev-when="join=link">';
 		self::box( 'join_url', __( 'Link', 'ashbi-events' ), $f['join_url'], 'text', '', 'inputmode="url"' );
-		self::box( 'join_label', __( 'Words on the button', 'ashbi-events' ), $f['join_label'], 'text', __( 'Blank means "Join".', 'ashbi-events' ) );
+		echo '</div><div data-ashbev-when="join=rsvp">';
+		self::capacity( (string) $f['capacity'] );
+		self::box( 'question', __( 'A question to ask (optional)', 'ashbi-events' ), $f['question'], 'text', __( 'Such as "Any allergies?"', 'ashbi-events' ) );
+		echo '</div><div data-ashbev-when="join=link|rsvp">';
+		self::box( 'join_label', __( 'Words on the button', 'ashbi-events' ), $f['join_label'], 'text', __( 'Blank means "Join", or "Sign up".', 'ashbi-events' ) );
 		echo '</div></fieldset>';
 
 		printf(
@@ -685,6 +722,44 @@ final class EventForm {
 			wp_nonce_field( 'ashbev_act' );
 			printf( '<button class="button-link button-link-delete" name="do" value="trash">%s</button></form>', esc_html__( 'Move this event to the bin', 'ashbi-events' ) );
 		}
+	}
+
+	/**
+	 * How many people can come.
+	 *
+	 * @param string $most What's typed, or ''.
+	 */
+	private static function capacity( string $most ): void {
+		self::box( 'capacity', __( 'How many people can come?', 'ashbi-events' ), $most, 'text', __( 'For each date. Blank means no limit.', 'ashbi-events' ), 'inputmode="numeric"' );
+	}
+
+	/**
+	 * Dates with guests that this edit changes: what should happen to each?
+	 */
+	private static function guests(): void {
+		if ( ! self::$asks ) {
+			return;
+		}
+		$picked = (array) ( self::$typed['guests'] ?? array() );
+		echo '<div class="ashbev-guests-ask">';
+		foreach ( self::$asks as $ask ) {
+			$options = array();
+			if ( '' !== $ask['to'] ) {
+				/* translators: %s: a day and time. */
+				$options['move'] = sprintf( __( 'Move guests to %s', 'ashbi-events' ), $ask['to_when'] );
+			}
+			$options['keep']   = __( 'Keep this date too', 'ashbi-events' );
+			$options['cancel'] = __( 'Cancel this date', 'ashbi-events' );
+			$on                = $picked[ $ask['id'] ] ?? '';
+			$on                = is_string( $on ) && isset( $options[ $on ] ) ? $on : (string) array_key_first( $options );
+			/* translators: %d: how many sign-ups. */
+			printf( '<fieldset><legend>%s <span>%s</span></legend>', esc_html( $ask['when'] ), esc_html( sprintf( _n( '%d sign-up', '%d sign-ups', $ask['guests'], 'ashbi-events' ), $ask['guests'] ) ) );
+			foreach ( $options as $value => $label ) {
+				printf( '<label><input type="radio" name="ashbev[guests][%d]" value="%s"%s> %s</label>', absint( $ask['id'] ), esc_attr( $value ), checked( $on, $value, false ), esc_html( $label ) );
+			}
+			echo '</fieldset>';
+		}
+		echo '</div>';
 	}
 
 	/**

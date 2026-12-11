@@ -196,7 +196,8 @@ final class Store {
 	 * Give one date its own time or place. An empty list puts it back to normal.
 	 *
 	 * @param int   $id        Date.
-	 * @param array $overrides Any of start and end ('Y-m-d H:i'), place and address.
+	 * @param array $overrides Any of start and end ('Y-m-d H:i'), place, address, capacity (0 for no limit)
+	 *                         and pinned (kept when the event moved).
 	 */
 	public static function edit_date( int $id, array $overrides ): bool {
 		$row  = self::get( $id );
@@ -204,7 +205,7 @@ final class Store {
 		if ( ! $when ) {
 			return false;
 		}
-		$overrides = array_map( 'strval', array_intersect_key( $overrides, array_flip( array( 'start', 'end', 'place', 'address' ) ) ) );
+		$overrides = array_map( 'strval', array_intersect_key( $overrides, array_flip( array( 'start', 'end', 'place', 'address', 'capacity', 'pinned' ) ) ) );
 		self::update( $row, array( 'overrides' => $overrides ? wp_json_encode( $overrides ) : null ) + Sync::times( $row->slot, $when, $overrides ) );
 		return true;
 	}

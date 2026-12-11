@@ -1,0 +1,116 @@
+<?php
+/**
+ * Changing dates people have signed up for.
+ */
+
+require dirname( __DIR__ ) . '/wp.php';
+
+use Ashbi\Events\Dates\Store as Dates;
+use Ashbi\Events\Dates\Sync;
+use Ashbi\Events\Event\Fields;
+use Ashbi\Events\Guests\Booking;
+use Ashbi\Events\Guests\Store;
+
+$weekly = static fn( int $day, string $time = '19:00', int $count = 4 ): array => array(
+	'name'  => 'Class',
+	'start' => "2035-01-01 $time",
+	'end'   => '2035-01-01 22:00',
+	'rule'  => array( 'freq' => 'weekly', 'days' => array( $day ), 'count' => $count ),
+	'join'  => 'rsvp',
+);
+// Tuesdays 2, 9, 16 and 23 January, with guests on the first two.
+$make = static function () use ( $weekly ): array {
+	fresh();
+	at( '2035-01-01 08:00' );
+	$id = Fields::save( 0, $weekly( 2 ), 'publish' );
+	foreach ( array_slice( rows( $id ), 0, 2 ) as $row ) {
+		ok( ! is_wp_error( book( $row, 'a@x.test' ) ), 'booked' );
+	}
+	return array( $id, col( $id, 'id' ) );
+};
+$slots = static fn( int $id ) => array_map( static fn( $s ) => substr( $s, 5 ), col( $id, 'start_local' ) );
+
+// Asks, and nothing has changed.
+[ $id, $ids ] = $make();
+$before       = array( rows( $id ), get_post_meta( $id ) );
+$asked        = Fields::save( $id, array( 'name' => 'New name' ) + $weekly( 3 ) );
+same( 'guests', $asked->get_error_code() );
+$data = $asked->get_error_data();
+same( array_slice( $ids, 0, 2 ), array_column( $data, 'id' ) );
+same( array( 1, 1 ), array_column( $data, 'guests' ) );
+same( array( '2035-01-03 19:00', '2035-01-10 19:00' ), array_column( $data, 'to' ) );
+ok( $before == array( rows( $id ), get_post_meta( $id ) ), 'nothing changed' );
+same( 'Class', get_post_field( 'post_title', $id ) );
+// One answer isn't enough.
+same( 'guests', Fields::save( $id, $weekly( 3 ), '', array( $ids[0] => 'move' ) )->get_error_code() );
+same( 'guests', Fields::save( $id, $weekly( 3 ), '', array( $ids[0] => 'eat', $ids[1] => array() ) )->get_error_code() );
+
+// Move one, cancel the other.
+Dates::edit_date( $ids[0], array( 'start' => '2035-01-02 10:00', 'end' => '2035-01-02 11:00', 'place' => 'Hall' ) );
+same( $id, Fields::save( $id, $weekly( 3 ), '', array( $ids[0] => 'move', $ids[1] => 'cancel' ) ) );
+same( array( '01-03 19:00', '01-09 19:00', '01-10 19:00', '01-17 19:00', '01-24 19:00' ), $slots( $id ) );
+$row = Dates::get( $ids[0] );
+same( array( '2035-01-03 19:00', array( 'place' => 'Hall' ) ), array( $row->start_local, $row->overrides ), 'moved, with its own place but not its own time' );
+same( 1, count( Store::for_date( $ids[0] ) ), 'guests came too' );
+same( 'cancelled', Dates::get( $ids[1] )->status );
+same( 1, count( Store::for_date( $ids[1] ) ), 'still listed' );
+same( $id, Fields::save( $id, $weekly( 4 ), '', array( $ids[0] => 'move' ) ), 'the cancelled one isn\'t asked about' );
+
+// Keep, and it isn't asked about again.
+[ $id, $ids ] = $make();
+same( $id, Fields::save( $id, $weekly( 3 ), '', array( $ids[0] => 'keep', $ids[1] => 'keep' ) ) );
+same( array( '01-02 19:00', '01-03 19:00', '01-09 19:00', '01-10 19:00', '01-17 19:00', '01-24 19:00' ), $slots( $id ) );
+same( $id, Fields::save( $id, array( 'description' => 'x' ) + $weekly( 5 ) ) );
+same( '2035-01-02 19:00', Dates::get( $ids[0] )->start_local );
+
+// A new time the same day doesn't ask. Neither does the daily top-up.
+[ $id, $ids ] = $make();
+same( $id, Fields::save( $id, $weekly( 2, '18:00' ) ) );
+same( array( $ids, '2035-01-02 18:00' ), array( col( $id, 'id' ), rows( $id )[0]->start_local ) );
+update_post_meta( $id, '_ashbev_rule', array( 'freq' => 'weekly', 'days' => array( 3 ), 'count' => 4 ) );
+Sync::top_up();
+same( '2035-01-02 18:00', Dates::get( $ids[0] )->start_local, 'left alone' );
+
+// No date that week to move to.
+[ $id, $ids ] = $make();
+$asked = Fields::save( $id, array( 'start' => '2035-03-01 19:00', 'end' => '2035-03-01 22:00' ) + $weekly( 4 ) );
+same( array( '', '' ), array_column( $asked->get_error_data(), 'to' ) );
+same( 'guests', Fields::save( $id, array( 'start' => '2035-03-01 19:00', 'end' => '2035-03-01 22:00' ) + $weekly( 4 ), '', array( $ids[0] => 'move', $ids[1] => 'keep' ) )->get_error_code(), 'nowhere to move to' );
+
+// A series turned into a one-off asks too.
+[ $id, $ids ] = $make();
+same( 'guests', Fields::save( $id, array( 'start' => '2035-02-01 19:00', 'end' => '2035-02-01 20:00', 'rule' => array( 'freq' => 'none' ) ) + $weekly( 2 ) )->get_error_code() );
+
+// A one-off with guests just moves.
+fresh();
+at( '2035-01-01 08:00' );
+$one = array( 'name' => 'Gala', 'start' => '2035-01-05 19:00', 'end' => '2035-01-05 22:00', 'rule' => array( 'freq' => 'none' ), 'join' => 'rsvp' );
+$id  = Fields::save( 0, $one, 'publish' );
+$old = rows( $id )[0];
+book( $old, 'a@x.test' );
+Fields::save( $id, array( 'start' => '2035-01-06 19:00', 'end' => '2035-01-06 22:00' ) + $one );
+same( array( $old->id ), col( $id, 'id' ) );
+// Next year, the same event gets a new date. Last year's guests stay with the old one.
+at( '2036-01-01 08:00' );
+Fields::save( $id, array( 'start' => '2036-01-05 19:00', 'end' => '2036-01-05 22:00' ) + $one );
+same( array( '2035-01-06 19:00', '2036-01-05 19:00' ), col( $id, 'start_local' ), 'a new date' );
+same( 1, count( Store::for_date( $old->id ) ) );
+same( 0, count( Store::for_date( rows( $id )[1]->id ) ), 'with nobody on it yet' );
+// Also when last year's was cancelled.
+fresh();
+at( '2035-01-01 08:00' );
+$id  = Fields::save( 0, $one, 'publish' );
+$old = rows( $id )[0];
+book( $old, 'a@x.test' );
+Dates::set_status( $old->id, 'cancelled' );
+at( '2036-01-01 08:00' );
+Fields::save( $id, array( 'start' => '2036-01-05 19:00', 'end' => '2036-01-05 22:00' ) + $one );
+same( array( 'cancelled', 'on' ), col( $id, 'status' ) );
+
+// Someone books between the question and the answer.
+[ $id, $ids ] = $make();
+book( Dates::get( $ids[2] ), 'late@x.test' );
+$asked = Fields::save( $id, $weekly( 3 ), '', array( $ids[0] => 'move', $ids[1] => 'move' ) );
+same( 3, count( $asked->get_error_data() ), 'asked again' );
+fresh();
+done();

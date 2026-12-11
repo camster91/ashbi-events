@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Ashbi\Events\Dates;
 
+use Ashbi\Events\Display\Details;
 use Ashbi\Events\Domain\SyncPlan;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
@@ -82,21 +83,137 @@ final class Sync {
 	/**
 	 * The work of event(), for callers that hold the lock already.
 	 *
-	 * @param int $event_id Event.
+	 * @param int               $event_id Event.
+	 * @param array<int,string> $choices  For dates with guests that the event no longer happens on: 'move', 'keep' or
+	 *                                    'cancel', by date. The rest stay as they are.
 	 */
-	public static function apply( int $event_id ): SyncPlan {
+	public static function apply( int $event_id, array $choices = array() ): SyncPlan {
 		$when = Fields::schedule( $event_id );
 		if ( ! $when ) {
 			return new SyncPlan();
 		}
+		[ $plan, $open, $one_off, $wanted ] = self::work_out( $event_id, $when );
+
+		$pairs  = self::pairs( $plan, $open, $when );
+		$moving = array();
+		$pinned = array();
+		$off    = array();
+		foreach ( $plan->conflicts as $id ) {
+			$choice = $choices[ $id ] ?? '';
+			if ( 'move' === $choice && isset( $pairs[ $id ] ) ) {
+				$moving[ $id ] = $pairs[ $id ];
+			} elseif ( 'keep' === $choice ) {
+				$pinned[] = $id;
+			} elseif ( 'cancel' === $choice ) {
+				$off[] = $id;
+			}
+		}
+
+		Store::together(
+			static function () use ( $plan, $open, $one_off, $wanted, $when, $event_id, $moving, $pinned, $off ): void {
+				foreach ( $plan->remove as $id ) {
+					Store::delete( $id );
+				}
+				foreach ( array_merge( $plan->keep, array_keys( $plan->move ), $plan->conflicts ) as $id ) {
+					$row = $open[ $id ];
+					$set = array( 'slot' => $moving[ $id ] ?? $plan->move[ $id ] ?? $row->slot );
+					$own = $row->overrides;
+					if ( $one_off && in_array( $set['slot'], $wanted, true ) ) {
+						$own = array(); // This is the event's own date now, so nothing is special about it.
+					}
+					if ( isset( $moving[ $id ] ) ) {
+						unset( $own['start'], $own['end'] ); // Those were for the old day.
+					}
+					if ( in_array( $id, $pinned, true ) ) {
+						$own['pinned'] = '1';
+					}
+					if ( in_array( $id, $off, true ) ) {
+						$set['status'] = 'cancelled';
+					}
+					if ( $own !== $row->overrides ) {
+						$set['overrides'] = $own ? wp_json_encode( $own ) : null;
+					}
+					Store::update( $row, $set + self::times( $set['slot'], $when, $own ) );
+				}
+				foreach ( array_diff( $plan->add, $moving ) as $slot ) {
+					Store::add( $event_id, array( 'slot' => $slot ) + self::times( $slot, $when, array() ) );
+				}
+			}
+		);
+		return $plan;
+	}
+
+	/**
+	 * Dates with guests that the event would no longer happen on. Changes nothing.
+	 *
+	 * @param int   $event_id Event.
+	 * @param array $when     The schedule it would have, as Fields::schedule().
+	 * @return array Each has id, when (words), guests (bookings), to (a slot, or '') and to_when (words).
+	 */
+	public static function questions( int $event_id, array $when ): array {
+		[ $plan, $open ] = self::work_out( $event_id, $when );
+
+		$pairs = self::pairs( $plan, $open, $when );
+		$count = \Ashbi\Events\Guests\Store::dates( $event_id );
+		$out   = array();
+		foreach ( $plan->conflicts as $id ) {
+			$to    = $pairs[ $id ] ?? '';
+			$out[] = array(
+				'id'      => $id,
+				'when'    => Details::when( $open[ $id ] ),
+				'guests'  => $count[ $id ] ?? 0,
+				'to'      => $to,
+				'to_when' => '' === $to ? '' : Details::when( (object) self::times( $to, $when, array() ) ),
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Where the guests of each date in question could move to.
+	 *
+	 * @param SyncPlan $plan Plan.
+	 * @param object[] $open Dates, by ID.
+	 * @param array    $when Schedule.
+	 * @return array<int,string> New slots, by date.
+	 */
+	private static function pairs( SyncPlan $plan, array $open, array $when ): array {
+		$slots = array();
+		foreach ( $plan->conflicts as $id ) {
+			$slots[ $id ] = $open[ $id ]->slot;
+		}
+		$to = SyncPlan::pair( array_values( $slots ), $plan->add, $when['rule']->to_array()['freq'] );
+		return array_filter( array_map( static fn( string $slot ): string => $to[ $slot ] ?? '', $slots ) );
+	}
+
+	/**
+	 * Work out what to do with an event's dates.
+	 *
+	 * @param int   $event_id Event.
+	 * @param array $when     Schedule.
+	 * @return array The plan; the dates it's about, by ID; whether it happens once; and the slots it should have.
+	 */
+	private static function work_out( int $event_id, array $when ): array {
+		/**
+		 * Filters which of an event's dates have guests.
+		 *
+		 * @param int[] $ids      Date IDs.
+		 * @param int   $event_id Event.
+		 */
+		$guests = array_map( 'intval', (array) apply_filters( 'ashbev_dates_with_guests', array(), $event_id ) );
 
 		$all     = Store::rows( $event_id );
 		$now     = wp_date( 'Y-m-d H:i', self::now() );
 		$one_off = ! $when['rule']->repeats();
-		$open    = array(); // Dates this edit may change.
-		$past    = array(); // Days taken by dates it may not. An event has one date a day.
+		$only    = $one_off && 1 === count( $all );
+		if ( $only && $all[0]->start_local <= $now ) {
+			// An old one-off can be given a new day, unless people came: last year's guests aren't this year's.
+			$only = ! in_array( $all[0]->id, $guests, true ) && ! \Ashbi\Events\Guests\Store::for_date( $all[0]->id );
+		}
+		$open = array(); // Dates this edit may change.
+		$past = array(); // Days taken by dates it may not. An event has one date a day.
 		foreach ( $all as $row ) {
-			if ( $row->start_local > $now || ( $one_off && 1 === count( $all ) ) ) {
+			if ( $row->start_local > $now || $only ) {
 				$open[ $row->id ] = $row;
 			} else {
 				$past[] = substr( $row->slot, 0, 10 );
@@ -116,20 +233,13 @@ final class Sync {
 		);
 		$wanted = array_values( array_filter( $wanted, static fn( string $slot ) => ! in_array( substr( $slot, 0, 10 ), $past, true ) ) );
 
-		/**
-		 * Filters which of an event's dates have guests.
-		 *
-		 * @param int[] $ids      Date IDs.
-		 * @param int   $event_id Event.
-		 */
-		$guests = array_map( 'intval', (array) apply_filters( 'ashbev_dates_with_guests', array(), $event_id ) );
-
 		$plan = SyncPlan::make(
 			array_map(
 				static fn( object $row ) => array(
 					'id'     => $row->id,
 					'slot'   => $row->slot,
 					'edited' => $row->overrides || 'cancelled' === $row->status,
+					'pinned' => ! empty( $row->overrides['pinned'] ),
 				),
 				array_values( $open )
 			),
@@ -137,28 +247,7 @@ final class Sync {
 			$guests,
 			$one_off
 		);
-
-		Store::together(
-			static function () use ( $plan, $open, $one_off, $wanted, $when, $event_id ): void {
-				foreach ( $plan->remove as $id ) {
-					Store::delete( $id );
-				}
-				foreach ( array_merge( $plan->keep, array_keys( $plan->move ), $plan->conflicts ) as $id ) {
-					$row = $open[ $id ];
-					$set = array( 'slot' => $plan->move[ $id ] ?? $row->slot );
-					if ( $one_off && $row->overrides && in_array( $set['slot'], $wanted, true ) ) {
-						// This is the event's own date now, so nothing is special about it.
-						$row->overrides   = array();
-						$set['overrides'] = null;
-					}
-					Store::update( $row, $set + self::times( $set['slot'], $when, $row->overrides ) );
-				}
-				foreach ( $plan->add as $slot ) {
-					Store::add( $event_id, array( 'slot' => $slot ) + self::times( $slot, $when, array() ) );
-				}
-			}
-		);
-		return $plan;
+		return array( $plan, $open, $one_off, $wanted );
 	}
 
 	/**

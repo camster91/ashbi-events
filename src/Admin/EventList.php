@@ -12,6 +12,9 @@ namespace Ashbi\Events\Admin;
 use Ashbi\Events\Dates\Store;
 use Ashbi\Events\Display\Details;
 use Ashbi\Events\Event\Access;
+use Ashbi\Events\Guests\Store as Guests;
+use Ashbi\Events\Guests\Booking;
+use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
 
@@ -310,7 +313,7 @@ final class EventList {
 		foreach ( $ids as $id ) {
 			$got = self::act( $does, $id );
 			if ( is_wp_error( $got ) ) {
-				$said = 'failed';
+				$said = 'guests' === $got->get_error_code() ? 'guests' : 'failed';
 				break;
 			}
 		}
@@ -348,21 +351,34 @@ final class EventList {
 		switch ( $does ) {
 			case 'cancel':
 			case 'restore':
-				return $date && Store::set_status( $id, 'cancel' === $does ? 'cancelled' : 'on' ) ? $id : $error;
+				try {
+					$done = $date && Sync::locked( $event, static fn() => Store::set_status( $id, 'cancel' === $does ? 'cancelled' : 'on' ) );
+				} catch ( \RuntimeException $e ) {
+					return $error;
+				}
+				if ( $done ) {
+					Booking::refill( $event );
+				}
+				return $done ? $id : $error;
 			case 'duplicate':
 				return self::duplicate( $id );
 			case 'publish':
 				if ( ! current_user_can( 'publish_post', $id ) || ! Fields::schedule( $id ) ) {
 					return $error;
 				}
-				return wp_update_post( // Unlike wp_publish_post(), this gives it an address.
+				$did = wp_update_post( // Unlike wp_publish_post(), this gives it an address.
 					array(
 						'ID'          => $id,
 						'post_status' => 'publish',
 					),
 					true
 				);
+				Booking::refill( $id );
+				return $did;
 			case 'trash':
+				if ( Guests::upcoming( $id ) ) {
+					return new \WP_Error( 'guests' );
+				}
 				return wp_trash_post( $id ) ? $id : $error;
 			case 'untrash':
 				return wp_untrash_post( $id ) ? $id : $error;

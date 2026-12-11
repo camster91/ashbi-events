@@ -54,7 +54,8 @@ final class SyncPlan {
 	/**
 	 * Work out the plan.
 	 *
-	 * @param array    $rows    Dates it has: arrays of id, slot ('Y-m-d H:i') and edited (by hand).
+	 * @param array    $rows    Dates it has: arrays of id, slot ('Y-m-d H:i') edited (by hand) and pinned (the
+	 *                          owner chose to keep it).
 	 * @param string[] $wanted  Slots it should have.
 	 * @param int[]    $guests  IDs of dates with guests.
 	 * @param bool     $one_off It happens once, so a new day moves its date.
@@ -66,7 +67,10 @@ final class SyncPlan {
 
 		// Same time.
 		foreach ( $rows as $row ) {
-			if ( isset( $wanted[ $row['slot'] ] ) ) {
+			if ( ! empty( $row['pinned'] ) ) {
+				$plan->keep[] = $row['id'];
+				unset( $wanted[ $row['slot'] ] );
+			} elseif ( isset( $wanted[ $row['slot'] ] ) ) {
 				$plan->keep[] = $row['id'];
 				unset( $wanted[ $row['slot'] ] );
 			} else {
@@ -74,10 +78,10 @@ final class SyncPlan {
 			}
 		}
 
-		// Same day; or, for a one-off, the one date there is.
+		// Same day; or, for a one-off, the one date there is. One of several may move there too, but not with guests.
 		foreach ( $left as $id => $row ) {
 			foreach ( $wanted as $slot ) {
-				if ( $one_off || substr( $slot, 0, 10 ) === substr( $row['slot'], 0, 10 ) ) {
+				if ( ( $one_off && ( 1 === count( $rows ) || ! in_array( $id, $guests, true ) ) ) || substr( $slot, 0, 10 ) === substr( $row['slot'], 0, 10 ) ) {
 					$plan->move[ $id ] = $slot;
 					unset( $wanted[ $slot ], $left[ $id ] );
 					break;
@@ -96,5 +100,34 @@ final class SyncPlan {
 		}
 		$plan->add = array_values( $wanted );
 		return $plan;
+	}
+
+	/**
+	 * Where guests could move to: each old date with a new one in the same week, month or year.
+	 *
+	 * @param string[] $slots Old dates.
+	 * @param string[] $adds  New dates nobody has yet.
+	 * @param string   $freq  How it repeats now.
+	 * @return array<string,string> Old to new. A date with nowhere to go isn't in it.
+	 */
+	public static function pair( array $slots, array $adds, string $freq ): array {
+		$period = array(
+			'daily'  => 'o-W',
+			'weekly' => 'o-W',
+			'yearly' => 'Y',
+		)[ $freq ] ?? 'Y-m';
+		$in     = static fn( string $slot ): string => ( new \DateTimeImmutable( $slot, new \DateTimeZone( 'UTC' ) ) )->format( $period );
+		$pairs  = array();
+		sort( $slots );
+		sort( $adds );
+		foreach ( $slots as $slot ) {
+			$near = array_filter( $adds, static fn( string $add ): bool => $in( $add ) === $in( $slot ) );
+			if ( $near ) {
+				$next           = array_filter( $near, static fn( string $add ): bool => $add >= $slot );
+				$pairs[ $slot ] = $next ? min( $next ) : max( $near );
+				$adds           = array_diff( $adds, array( $pairs[ $slot ] ) );
+			}
+		}
+		return $pairs;
 	}
 }

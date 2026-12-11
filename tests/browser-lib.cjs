@@ -27,6 +27,11 @@ function php( code ) {
 	return out.split( '@@' )[ 1 ];
 }
 
+/** No events or guests. */
+function wipe() {
+	php( 'global $wpdb; $wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_guests" ); foreach ( get_posts( array( "post_type" => "ashbev_event", "post_status" => array( "any", "trash" ), "numberposts" => -1 ) ) as $p ) { wp_delete_post( $p->ID, true ); } update_option( "timezone_string", "UTC" );' );
+}
+
 async function axe( page, name, include, options = {} ) {
 	await page.evaluate( fs.readFileSync( require.resolve( 'axe-core/axe.min.js' ), 'utf8' ) );
 	const bad = await page.evaluate( ( [ inc, opt ] ) => window.axe.run( inc || document, opt ).then( ( r ) => r.violations.map( ( v ) => v.id + ': ' + v.nodes.slice( 0, 4 ).map( ( n ) => n.target.join( ' ' ) + ' ' + ( n.any[ 0 ]?.message || '' ) ).join( ' | ' ) ) ), [ include, options ] );
@@ -72,4 +77,4 @@ function run( test ) {
 }
 
 const shot = async ( page, name ) => ( await page.waitForTimeout( 700 ), page.screenshot( { path: path.join( shots, name + '.png' ), fullPage: true } ) );
-module.exports = { base, php, ok, axe, noSideways, signIn, run, shot };
+module.exports = { base, php, ok, axe, noSideways, signIn, run, shot, wipe };

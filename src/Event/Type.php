@@ -25,6 +25,8 @@ final class Type {
 	 * Hook in.
 	 */
 	public static function register(): void {
+		add_filter( 'pre_trash_post', array( self::class, 'keep' ), 10, 2 );
+		add_filter( 'pre_delete_post', array( self::class, 'keep' ), 10, 2 );
 		add_action( 'init', array( self::class, 'add_types' ), 15 ); // After The Events Calendar's, so slug() can see them.
 		add_filter( 'get_edit_post_link', array( self::class, 'edit_link' ), 10, 2 );
 		add_filter( 'wp_untrash_post_status', array( self::class, 'untrash_as' ), 10, 3 );
@@ -48,6 +50,17 @@ final class Type {
 	 */
 	public static function edit_link( $link, $id ) {
 		return $link && self::POST === get_post_type( $id ) ? Menu::url( 'ashbev-event', array( 'event' => (int) $id ) ) : $link;
+	}
+
+	/**
+	 * An event people are coming to can't be binned or deleted until its dates are cancelled.
+	 *
+	 * @param mixed    $done Has something else dealt with it? Null if not.
+	 * @param \WP_Post $post Post.
+	 * @return mixed
+	 */
+	public static function keep( $done, $post ) {
+		return null === $done && self::POST === $post->post_type && \Ashbi\Events\Guests\Store::upcoming( $post->ID ) ? false : $done;
 	}
 
 	/**

@@ -107,6 +107,7 @@ final class Menu {
 			'page'      => __( 'Your Events page is ready to look at.', 'ashbi-events' ),
 			'page_live' => __( 'Your Events page is live.', 'ashbi-events' ),
 			'match'     => __( 'Event pages have your design now.', 'ashbi-events' ),
+			'guests'    => __( 'People have signed up for that event. Cancel its upcoming dates first.', 'ashbi-events' ),
 			'none'      => __( 'Pick at least one event first.', 'ashbi-events' ),
 			'failed'    => __( 'That didn\'t work. Reload this page, then try again.', 'ashbi-events' ),
 		);
@@ -118,7 +119,7 @@ final class Menu {
 		if ( 'published' === $said && Type::POST === get_post_type( $id ) ) {
 			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( $id ) ), esc_html__( 'See it', 'ashbi-events' ) );
 		}
-		$kind = in_array( $said, array( 'none', 'failed' ), true ) ? 'warning' : 'success';
+		$kind = in_array( $said, array( 'none', 'failed', 'guests' ), true ) ? 'warning' : 'success';
 		if ( 'page_live' === $said && QuickStart::page() ) {
 			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( QuickStart::page() ) ), esc_html__( 'See it', 'ashbi-events' ) );
 		}
