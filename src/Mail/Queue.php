@@ -90,10 +90,24 @@ final class Queue {
 	 *
 	 * @param int[]  $guest_ids Bookings.
 	 * @param string $kind      One of Message::KINDS.
+	 * @return int How many were queued.
 	 */
-	public static function add( array $guest_ids, string $kind ): void {
-		if ( self::insert( $guest_ids, $kind ) ) {
+	public static function add( array $guest_ids, string $kind ): int {
+		$added = self::insert( $guest_ids, $kind );
+		if ( $added ) {
 			self::later( 0 );
+		}
+		return $added;
+	}
+
+	/**
+	 * Make sure the queue runs if anything's waiting, or stuck sending. A run that dies, or a visit that dies before its
+	 * email went, leaves nothing on the schedule; the hourly reminders job calls this to pick them up.
+	 */
+	public static function check(): void {
+		global $wpdb;
+		if ( $wpdb->get_var( 'SELECT id FROM ' . self::table() . " WHERE state IN ('queued','sending') LIMIT 1" ) ) {
+			self::later( MINUTE_IN_SECONDS );
 		}
 	}
 
@@ -117,6 +131,10 @@ final class Queue {
 		}
 		$rows = $wpdb->get_results( $sql . $wpdb->prepare( ' ORDER BY id LIMIT %d', max( 1, $most ) ) );
 		$went = 0;
+		if ( $rows && ! $guest_id ) {
+			// Booked before sending, so the rest still go if this run dies part way.
+			self::later( MINUTE_IN_SECONDS );
+		}
 		foreach ( $rows as $row ) {
 			// Ours only if we're the one who moved it on.
 			if ( 1 !== (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET state = 'sending', changed_utc = %s WHERE id = %d AND state = 'queued'", Guests::utc(), $row->id ) ) ) {
@@ -140,8 +158,8 @@ final class Queue {
 			);
 			$went += $ok ? 1 : 0;
 		}
-		if ( ! $guest_id && $wpdb->get_var( "SELECT id FROM {$table} WHERE state = 'queued' LIMIT 1" ) ) {
-			self::later( MINUTE_IN_SECONDS );
+		if ( ! $guest_id && $rows && ! $wpdb->get_var( "SELECT id FROM {$table} WHERE state = 'queued' LIMIT 1" ) ) {
+			wp_clear_scheduled_hook( self::HOOK ); // All done.
 		}
 		return $went;
 	}
@@ -194,7 +212,7 @@ final class Queue {
 	 *
 	 * @param int[]  $guest_ids Bookings.
 	 * @param string $kind      Kind.
-	 * @return int How many.
+	 * @return int How many were written.
 	 */
 	private static function insert( array $guest_ids, string $kind ): int {
 		global $wpdb;
@@ -202,12 +220,13 @@ final class Queue {
 		if ( ! $guest_ids || ! in_array( $kind, Message::KINDS, true ) ) {
 			return 0;
 		}
-		$now = Guests::utc();
+		$now   = Guests::utc();
+		$added = 0;
 		foreach ( array_chunk( $guest_ids, 500 ) as $chunk ) {
 			$values = implode( ',', array_map( static fn( int $id ): string => $wpdb->prepare( "(%d, %s, 'queued', %s)", $id, $kind, $now ), $chunk ) );
-			$wpdb->query( 'INSERT INTO ' . self::table() . " (guest_id, kind, state, changed_utc) VALUES {$values}" );
+			$added += (int) $wpdb->query( 'INSERT INTO ' . self::table() . " (guest_id, kind, state, changed_utc) VALUES {$values}" );
 		}
-		return count( $guest_ids );
+		return $added;
 	}
 
 	/**

@@ -168,6 +168,38 @@ same( 'failed', array_slice( $state( $ids[0] ), -1 )[0], 'failed after 10 minute
 same( array(), $sent, 'not sent again by itself' );
 ok( isset( Queue::failed( $ids )[ $ids[0] ] ), 'shows as missed' );
 
+// A bulk run that dies mid-batch: WordPress already took its job off the schedule.
+$sent = array();
+Queue::add( $ids, 'changed' );
+wp_clear_scheduled_hook( 'ashbev_mail' );
+elsewhere( '$n = 0; add_filter( "pre_wp_mail", static function () use ( &$n ) { if ( 3 === ++$n ) { exit; } return true; } ); Ashbi\Events\Mail\Queue::run();' )();
+wp_cache_flush();
+ok( (bool) wp_next_scheduled( 'ashbev_mail' ), 'the rest are still on the schedule' );
+while ( Queue::run() ) {
+	continue;
+}
+same( 42, count( $sent ), 'the rest go out' );
+same( 1, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ashbev_mail WHERE state = 'sending'" ), 'one stuck' );
+same( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ashbev_mail WHERE state = 'queued'" ), 'none left waiting' );
+wp_clear_scheduled_hook( 'ashbev_mail' );
+Reminders::run(); // The hourly job notices.
+ok( (bool) wp_next_scheduled( 'ashbev_mail' ), 'something stuck: the queue runs again' );
+at( gmdate( 'Y-m-d H:i:s', time() + 11 * MINUTE_IN_SECONDS ) );
+Queue::run();
+at( null );
+same( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ashbev_mail WHERE state = 'sending'" ), 'not stuck for ever' );
+same( 2, count( Queue::failed( $ids ) ), 'the stuck one shows as missed, with the earlier one' );
+wp_clear_scheduled_hook( 'ashbev_mail' );
+Reminders::run();
+same( false, wp_next_scheduled( 'ashbev_mail' ), 'nothing to do, nothing scheduled' );
+// A single email whose visit died before it was sent.
+Queue::add( array( $ids[1] ), 'changed' );
+wp_clear_scheduled_hook( 'ashbev_mail' );
+Reminders::run();
+ok( (bool) wp_next_scheduled( 'ashbev_mail' ), 'a queued one is picked up' );
+Queue::run();
+wp_clear_scheduled_hook( 'ashbev_mail' );
+
 // Two runs at once.
 Queue::add( $ids, 'changed' );
 $code = 'wp_cache_flush(); $to = array(); add_filter( "pre_wp_mail", static function ( $s, $a ) use ( &$to ) { $to[] = $a["to"]; usleep( 20000 ); return true; }, 10, 2 ); Ashbi\Events\Mail\Queue::run( 45 ); echo "\n" . wp_json_encode( $to );';
@@ -237,6 +269,17 @@ same( null, Message::make( Store::get( $d->id ), 'reminder' ) );
 same( null, Message::make( Store::get( $b->id ), 'reminder' ), 'none while waiting' );
 same( null, Message::make( $e, 'reminder' ), 'none for a draft' );
 same( 'yes', get_option( 'ashbev_remind', 'yes' ) );
+// If the reminder can't be queued, it isn't lost.
+Dates::edit_date( $row->id, array( 'start' => '2030-01-14 11:00', 'end' => '2030-01-14 12:00' ) );
+at( '2030-01-13 12:00' );
+$break = static fn( $query ) => str_starts_with( $query, "INSERT INTO {$wpdb->prefix}ashbev_mail" ) ? 'INSERT INTO no_such_table_ashbev VALUES (1)' : $query;
+add_filter( 'query', $break );
+$quiet = $wpdb->suppress_errors( true );
+Reminders::run();
+$wpdb->suppress_errors( $quiet );
+remove_filter( 'query', $break );
+ok( '2030-01-14' !== substr( Store::get( $a->id )->reminded_for, 0, 10 ), 'not marked as reminded' );
+same( array( 'a@x.test' ), $reminded(), 'sent next time' );
 ok( (bool) has_action( 'ashbev_remind', array( Reminders::class, 'run' ) ), 'hourly' );
 at( null );
 

@@ -46,17 +46,17 @@ final class Reminders {
 	 * Queue whoever's due.
 	 */
 	public static function run(): void {
+		Queue::check();
 		if ( ! self::on() ) {
 			return;
 		}
 		$now = Sync::now();
 		$day = static fn( int $time ): string => gmdate( 'Y-m-d H:i:s', $time );
-		$ids = array();
 		foreach ( Guests::due( $day( $now ), $day( $now + DAY_IN_SECONDS ), $day( $now - DAY_IN_SECONDS ) ) as $guest ) {
-			if ( Guests::reminded( (int) $guest->id, $guest->reminded_for, $guest->start_local ) ) {
-				$ids[] = (int) $guest->id;
+			// Claimed first, so two runs at once can't both queue it; given back if it couldn't be queued, to try next hour.
+			if ( Guests::reminded( (int) $guest->id, $guest->reminded_for, $guest->start_local ) && ! Queue::add( array( (int) $guest->id ), 'reminder' ) ) {
+				Guests::reminded( (int) $guest->id, $guest->start_local, $guest->reminded_for );
 			}
 		}
-		Queue::add( $ids, 'reminder' );
 	}
 }
