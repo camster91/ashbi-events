@@ -1,0 +1,267 @@
+<?php
+/**
+ * Sending emails, and remembering which went.
+ *
+ * @package AshbiEvents
+ */
+
+declare( strict_types=1 );
+
+namespace Ashbi\Events\Mail;
+
+use Ashbi\Events\Dates\Sync;
+use Ashbi\Events\Guests\Store as Guests;
+
+defined( 'ABSPATH' ) || exit;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders, PluginCheck.Security.DirectDB.UnescapedDBParameter -- this class is the only one that touches our own table. The name in each query is ours, and every value goes through prepare().
+
+/**
+ * One row for each email. A row is "queued", then "sending" while one process has it, then "sent" or "failed". A process
+ * only sends a row it moved from queued to sending itself, so nobody gets the same email twice, even when two run at once.
+ * A failed email is never tried again by itself: the owner sees it and can send it again.
+ */
+final class Queue {
+
+	public const HOOK = 'ashbev_mail';
+
+	/**
+	 * Emails that go out at once, to one person.
+	 */
+	private const AT_ONCE = array( 'booked', 'waiting', 'place' );
+
+	/**
+	 * How long a process may take to send one, in seconds. After that it must have died.
+	 */
+	private const STUCK = 10 * MINUTE_IN_SECONDS;
+
+	/**
+	 * Hook in.
+	 */
+	public static function register(): void {
+		add_action( 'ashbev_booking', array( self::class, 'booking' ), 10, 2 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- ours, explained in Booking.
+		add_action( self::HOOK, array( self::class, 'cron' ) );
+	}
+
+	/**
+	 * The table's name.
+	 */
+	public static function table(): string {
+		global $wpdb;
+		return $wpdb->prefix . 'ashbev_mail';
+	}
+
+	/**
+	 * Make the table, or bring it up to date.
+	 */
+	public static function create_table(): void {
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$table = self::table();
+		dbDelta(
+			"CREATE TABLE {$table} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			guest_id bigint(20) unsigned NOT NULL,
+			kind varchar(20) NOT NULL,
+			state varchar(20) NOT NULL DEFAULT 'queued',
+			changed_utc datetime NOT NULL,
+			PRIMARY KEY  (id),
+			KEY guest_id (guest_id),
+			KEY state (state)
+			) {$wpdb->get_charset_collate()};"
+		);
+	}
+
+	/**
+	 * Something happened to a booking. The emails about it go now: the event's lock is already let go.
+	 *
+	 * @param object $guest Booking.
+	 * @param string $kind  What happened.
+	 */
+	public static function booking( $guest, $kind ): void {
+		if ( is_object( $guest ) && in_array( $kind, self::AT_ONCE, true ) ) {
+			self::insert( array( (int) $guest->id ), $kind );
+			self::run( count( self::AT_ONCE ), (int) $guest->id );
+		}
+	}
+
+	/**
+	 * Queue an email to each of these bookings. They go out a few at a time, from WordPress's scheduled jobs.
+	 *
+	 * @param int[]  $guest_ids Bookings.
+	 * @param string $kind      One of Message::KINDS.
+	 */
+	public static function add( array $guest_ids, string $kind ): void {
+		if ( self::insert( $guest_ids, $kind ) ) {
+			self::later( 0 );
+		}
+	}
+
+	/**
+	 * Send what's queued.
+	 *
+	 * @param int $most     How many, at most.
+	 * @param int $guest_id Only this booking's, or 0 for anyone's.
+	 * @return int How many went.
+	 */
+	public static function run( int $most = 20, int $guest_id = 0 ): int {
+		global $wpdb;
+		$table = self::table();
+		$now   = Guests::utc();
+		// A process that died while sending: we can't know whether it went, so the owner decides.
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET state = 'failed', changed_utc = %s WHERE state = 'sending' AND changed_utc < %s", $now, gmdate( 'Y-m-d H:i:s', Sync::now() - self::STUCK ) ) );
+
+		$sql = "SELECT id, guest_id, kind FROM {$table} WHERE state = 'queued'";
+		if ( $guest_id ) {
+			$sql .= $wpdb->prepare( ' AND guest_id = %d', $guest_id );
+		}
+		$rows = $wpdb->get_results( $sql . $wpdb->prepare( ' ORDER BY id LIMIT %d', max( 1, $most ) ) );
+		$went = 0;
+		foreach ( $rows as $row ) {
+			// Ours only if we're the one who moved it on.
+			if ( 1 !== (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET state = 'sending', changed_utc = %s WHERE id = %d AND state = 'queued'", Guests::utc(), $row->id ) ) ) {
+				continue;
+			}
+			$guest = Guests::get( (int) $row->guest_id );
+			$mail  = $guest ? Message::make( $guest, $row->kind ) : null;
+			if ( ! $mail ) {
+				// No longer true, such as a reminder for a booking that's been cancelled.
+				$wpdb->delete( $table, array( 'id' => $row->id ) );
+				continue;
+			}
+			$ok = self::send( $mail );
+			$wpdb->update(
+				$table,
+				array(
+					'state'       => $ok ? 'sent' : 'failed',
+					'changed_utc' => Guests::utc(),
+				),
+				array( 'id' => $row->id )
+			);
+			$went += $ok ? 1 : 0;
+		}
+		if ( ! $guest_id && $wpdb->get_var( "SELECT id FROM {$table} WHERE state = 'queued' LIMIT 1" ) ) {
+			self::later( MINUTE_IN_SECONDS );
+		}
+		return $went;
+	}
+
+	/**
+	 * The scheduled job.
+	 */
+	public static function cron(): void {
+		self::run();
+	}
+
+	/**
+	 * Which of these bookings missed an email.
+	 *
+	 * @param int[] $guest_ids Bookings.
+	 * @return array<int,int> The latest email that didn't send, by booking.
+	 */
+	public static function failed( array $guest_ids ): array {
+		global $wpdb;
+		$guest_ids = array_values( array_filter( array_unique( array_map( 'intval', $guest_ids ) ) ) );
+		if ( ! $guest_ids ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $wpdb->get_results( 'SELECT guest_id, MAX(id) id FROM ' . self::table() . " WHERE state = 'failed' AND guest_id IN (" . implode( ',', $guest_ids ) . ') GROUP BY guest_id' ) as $row ) {
+			$out[ (int) $row->guest_id ] = (int) $row->id;
+		}
+		return $out;
+	}
+
+	/**
+	 * Try an email that didn't send once more, now.
+	 *
+	 * @param int $mail_id Email.
+	 * @return bool It went.
+	 */
+	public static function again( int $mail_id ): bool {
+		global $wpdb;
+		$table    = self::table();
+		$guest_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT guest_id FROM {$table} WHERE id = %d AND state = 'failed'", $mail_id ) );
+		if ( ! $guest_id || 1 !== (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET state = 'queued', changed_utc = %s WHERE id = %d AND state = 'failed'", Guests::utc(), $mail_id ) ) ) {
+			return false;
+		}
+		self::run( 20, $guest_id );
+		return 'sent' === $wpdb->get_var( $wpdb->prepare( "SELECT state FROM {$table} WHERE id = %d", $mail_id ) );
+	}
+
+	/**
+	 * Write the rows.
+	 *
+	 * @param int[]  $guest_ids Bookings.
+	 * @param string $kind      Kind.
+	 * @return int How many.
+	 */
+	private static function insert( array $guest_ids, string $kind ): int {
+		global $wpdb;
+		$guest_ids = array_values( array_filter( array_unique( array_map( 'intval', $guest_ids ) ) ) );
+		if ( ! $guest_ids || ! in_array( $kind, Message::KINDS, true ) ) {
+			return 0;
+		}
+		$now = Guests::utc();
+		foreach ( array_chunk( $guest_ids, 500 ) as $chunk ) {
+			$values = implode( ',', array_map( static fn( int $id ): string => $wpdb->prepare( "(%d, %s, 'queued', %s)", $id, $kind, $now ), $chunk ) );
+			$wpdb->query( 'INSERT INTO ' . self::table() . " (guest_id, kind, state, changed_utc) VALUES {$values}" );
+		}
+		return count( $guest_ids );
+	}
+
+	/**
+	 * Run again soon, unless that's planned already.
+	 *
+	 * @param int $wait Seconds.
+	 */
+	private static function later( int $wait ): void {
+		if ( ! wp_next_scheduled( self::HOOK ) ) {
+			wp_schedule_single_event( time() + $wait, self::HOOK );
+		}
+	}
+
+	/**
+	 * Send one, with its calendar file if it has one. The file is a real one for a moment, because that's what every
+	 * mail plugin takes. If it can't be written, the email goes without it.
+	 *
+	 * @param array $mail From Message::make().
+	 */
+	private static function send( array $mail ): bool {
+		$file    = '' !== $mail['ics'] ? self::file( $mail['ics'] ) : '';
+		$headers = array( 'Content-Type: text/html; charset=UTF-8' );
+		$reply   = Message::reply_to();
+		if ( '' !== $reply ) {
+			$headers[] = 'Reply-To: ' . $reply;
+		}
+		try {
+			return (bool) wp_mail( $mail['to'], $mail['subject'], $mail['html'], $headers, '' === $file ? array() : array( $file ) );
+		} finally {
+			if ( '' !== $file ) {
+				wp_delete_file( $file );
+				@rmdir( dirname( $file ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- our own empty folder in the temporary folder; if it can't go, the system tidies it.
+			}
+		}
+	}
+
+	/**
+	 * Write a calendar file called event.ics, in a folder of its own.
+	 *
+	 * @param string $ics The file.
+	 * @return string Where, or '' if it couldn't be written.
+	 */
+	private static function file( string $ics ): string {
+		$dir = trailingslashit( get_temp_dir() ) . 'ashbev-' . bin2hex( random_bytes( 8 ) );
+		if ( ! wp_mkdir_p( $dir ) ) {
+			return '';
+		}
+		$path = $dir . '/event.ics';
+		// A temporary file for an attachment. WP_Filesystem may need FTP details nobody can give during a sign-up. If it fails, the email goes without it.
+		if ( strlen( $ics ) !== @file_put_contents( $path, $ics ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- see above.
+			wp_delete_file( $path );
+			@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- as above.
+			return '';
+		}
+		return $path;
+	}
+}

@@ -191,6 +191,41 @@ final class Store {
 	}
 
 	/**
+	 * Bookings due a reminder: with a place, for a date that's on, of a published event, starting in the window, that
+	 * got their place before $placed and haven't been reminded about that day.
+	 *
+	 * @param string $from   UTC, not including.
+	 * @param string $to     UTC, including.
+	 * @param string $placed UTC.
+	 * @return object[] id, reminded_for and start_local.
+	 */
+	public static function due( string $from, string $to, string $placed ): array {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT g.id, g.reminded_for, d.start_local FROM ' . self::table() . ' g JOIN ' . Dates::table() . " d ON d.id = g.date_id JOIN {$wpdb->posts} p ON p.ID = g.event_id
+				WHERE g.status = 'booked' AND d.status = 'on' AND p.post_status = 'publish' AND d.start_utc > %s AND d.start_utc <= %s AND g.place_utc <= %s
+				AND LEFT(g.reminded_for, 10) != LEFT(d.start_local, 10) ORDER BY g.id LIMIT 1000",
+				$from,
+				$to,
+				$placed
+			)
+		);
+	}
+
+	/**
+	 * Note that a booking was reminded about a date, if nobody else just did.
+	 *
+	 * @param int    $id    Booking.
+	 * @param string $was   What reminded_for was.
+	 * @param string $start The date's start_local.
+	 */
+	public static function reminded( int $id, string $was, string $start ): bool {
+		global $wpdb;
+		return (bool) $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table() . ' SET reminded_for = %s WHERE id = %d AND reminded_for = %s', $start, $id, $was ) );
+	}
+
+	/**
 	 * Add a booking.
 	 *
 	 * @param array $columns Columns.

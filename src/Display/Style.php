@@ -113,7 +113,7 @@ final class Style {
 	 *
 	 * @param string $hex Colour: #rgb or #rrggbb.
 	 */
-	private static function ink( string $hex ): string {
+	public static function ink( string $hex ): string {
 		$hex = ltrim( $hex, '#' );
 		if ( 3 === strlen( $hex ) ) {
 			$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];

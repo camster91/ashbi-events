@@ -17,6 +17,7 @@ function at( ?string $utc ): void {
 function fresh( string $zone = 'UTC' ): void {
 	global $wpdb;
 	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_guests" );
+	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_mail" );
 	// Spam limits and other short-lived notes, so a test can run twice within 10 minutes.
 	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_%ashbev\\_%' OR option_name LIKE '\\_transient\\_timeout\\_%ashbev\\_%'" );
 	wp_cache_flush();
