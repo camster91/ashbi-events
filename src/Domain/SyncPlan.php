@@ -59,8 +59,10 @@ final class SyncPlan {
 	 * @param string[] $wanted  Slots it should have.
 	 * @param int[]    $guests  IDs of dates with guests.
 	 * @param bool     $one_off It happens once, so a new day moves its date.
+	 * @param bool     $was_one_off It happened once before this change too. Only then does a date with guests move to
+	 *                          a new day by itself: a series made a one-off asks about each date with guests.
 	 */
-	public static function make( array $rows, array $wanted, array $guests = array(), bool $one_off = false ): self {
+	public static function make( array $rows, array $wanted, array $guests = array(), bool $one_off = false, bool $was_one_off = true ): self {
 		$plan   = new self();
 		$wanted = array_combine( $wanted, $wanted );
 		$left   = array();
@@ -79,12 +81,13 @@ final class SyncPlan {
 		}
 
 		// Same day; or, for a one-off, the one date there is. One of several may move there too, but not one with guests
-		// or a cancelled one, which may still list guests.
+		// or a cancelled one, which may still list guests. A series' only date with guests is asked about too.
 		// If a date with guests will be asked about, the day stays free, so the owner can move them there.
 		$asking = $one_off && array_intersect( array_keys( $left ), $guests );
+		$only   = 1 === count( $rows ) && ( $was_one_off || ! $asking );
 		foreach ( $left as $id => $row ) {
 			foreach ( $wanted as $slot ) {
-				if ( ( $one_off && ( 1 === count( $rows ) || ( ! $asking && self::free( $row, $guests ) ) ) ) || substr( $slot, 0, 10 ) === substr( $row['slot'], 0, 10 ) ) {
+				if ( ( $one_off && ( $only || ( ! $asking && self::free( $row, $guests ) ) ) ) || substr( $slot, 0, 10 ) === substr( $row['slot'], 0, 10 ) ) {
 					$plan->move[ $id ] = $slot;
 					unset( $wanted[ $slot ], $left[ $id ] );
 					break;

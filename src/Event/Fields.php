@@ -218,7 +218,9 @@ final class Fields {
 		}
 
 		$write = static function ( int $id ) use ( $new, $choices ): ?\WP_Error {
-			$stop = self::may_change( $id, $new, $choices );
+			$before = self::schedule( $id );
+			$was    = $before ? ! $before['rule']->repeats() : null; // Read before the new rule is saved.
+			$stop   = self::may_change( $id, $new, $choices, $was );
 			if ( $stop ) {
 				return $stop;
 			}
@@ -233,7 +235,7 @@ final class Fields {
 			if ( isset( $new['photo'] ) ) {
 				$new['photo'] ? set_post_thumbnail( $id, $new['photo'] ) : delete_post_thumbnail( $id );
 			}
-			Sync::apply( $id, array_map( static fn( $choice ) => is_string( $choice ) && str_starts_with( $choice, 'move@' ) ? 'move' : $choice, $choices ) );
+			Sync::apply( $id, array_map( static fn( $choice ) => is_string( $choice ) && str_starts_with( $choice, 'move@' ) ? 'move' : $choice, $choices ), $was );
 			return null;
 		};
 
@@ -261,11 +263,12 @@ final class Fields {
 	/**
 	 * Would this change get in the way of people who've signed up?
 	 *
-	 * @param int   $id      Event.
-	 * @param array $new     Checked details.
-	 * @param array $choices As save().
+	 * @param int       $id      Event.
+	 * @param array     $new     Checked details.
+	 * @param array     $choices As save().
+	 * @param bool|null $was     Whether it happened once before this change, as Sync::apply().
 	 */
-	private static function may_change( int $id, array $new, array $choices ): ?\WP_Error {
+	private static function may_change( int $id, array $new, array $choices, ?bool $was = null ): ?\WP_Error {
 		if ( ! Guests::dates( $id ) ) {
 			return null;
 		}
@@ -273,7 +276,7 @@ final class Fields {
 			return new \WP_Error( 'join', __( 'People have already signed up, so this can\'t change. Cancel the upcoming dates first.', 'ashbi-events' ) );
 		}
 		$when = self::schedule( $id, $new );
-		$asks = $when ? Sync::questions( $id, $when ) : array();
+		$asks = $when ? Sync::questions( $id, $when, $was ) : array();
 		foreach ( $asks as $ask ) {
 			$choice = $choices[ $ask['id'] ] ?? '';
 			$to     = $ask['to'];

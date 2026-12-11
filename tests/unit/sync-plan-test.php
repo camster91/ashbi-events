@@ -18,8 +18,8 @@ function pinned( int $id, string $slot ): array {
 }
 
 // Each: keep, move, add, remove, conflicts.
-function plan( array $rows, array $wanted, array $guests = array(), bool $one_off = false ): array {
-	$p = SyncPlan::make( $rows, $wanted, $guests, $one_off );
+function plan( array $rows, array $wanted, array $guests = array(), bool $one_off = false, bool $was_one_off = true ): array {
+	$p = SyncPlan::make( $rows, $wanted, $guests, $one_off, $was_one_off );
 	return array( $p->keep, $p->move, $p->add, $p->remove, $p->conflicts );
 }
 
@@ -59,9 +59,13 @@ same( array(), SyncPlan::pair( array( '2027-01-05 19:00' ), array( '2027-01-13 1
 same( array( '2026-12-31 19:00' => '2027-01-01 19:00' ), SyncPlan::pair( array( '2026-12-31 19:00' ), array( '2027-01-01 19:00' ), 'weekly' ) );
 same( array( '2027-01-05 19:00' => '2027-01-28 19:00' ), SyncPlan::pair( array( '2027-01-05 19:00' ), array( '2027-01-01 19:00', '2027-01-28 19:00' ), 'monthly_date' ) );
 same( array( '2027-01-05 19:00' => '2027-11-28 19:00' ), SyncPlan::pair( array( '2027-01-05 19:00' ), array( '2028-01-01 19:00', '2027-11-28 19:00' ), 'yearly' ) );
-// A series made into a one-off never moves a date with guests by itself. An only date still moves.
-same( array( 1 ), SyncPlan::make( array( row( 1, '2027-01-05 19:00' ), row( 2, '2027-01-12 19:00' ) ), array( '2027-02-01 19:00' ), array( 1 ), true )->conflicts );
-same( array( 1 => '2027-02-01 19:00' ), SyncPlan::make( array( row( 1, '2027-01-05 19:00' ) ), array( '2027-02-01 19:00' ), array( 1 ), true )->move );
+// A series made into a one-off never moves a date with guests by itself, even its only date left: the owner is asked,
+// and the one-off's day is added, so they can move the guests there.
+same( array( 1 ), SyncPlan::make( array( row( 1, '2027-01-05 19:00' ), row( 2, '2027-01-12 19:00' ) ), array( '2027-02-01 19:00' ), array( 1 ), true, false )->conflicts );
+same( array( array(), array(), array( '2027-02-01 19:00' ), array(), array( 1 ) ), plan( array( row( 1, '2027-01-05 19:00' ) ), array( '2027-02-01 19:00' ), array( 1 ), true, false ), 'a series\' only date with guests is asked about' );
+same( array( array(), array( 1 => '2027-02-01 19:00' ), array(), array(), array() ), plan( array( row( 1, '2027-01-05 19:00' ) ), array( '2027-02-01 19:00' ), array(), true, false ), 'a series\' only date without guests moves' );
+// A one-off that was a one-off already: its date moves, guests and all.
+same( array( 1 => '2027-02-01 19:00' ), SyncPlan::make( array( row( 1, '2027-01-05 19:00' ) ), array( '2027-02-01 19:00' ), array( 1 ), true, true )->move );
 // A cancelled date, with guests or without, never takes the one-off's place: its guests would move without a word.
 $off = array( array( 'cancelled' => true ) + row( 1, '2027-01-05 19:00', true ), row( 2, '2027-01-12 19:00' ) );
 same( array( array( 1 ), array( 2 => '2027-02-01 19:00' ), array(), array(), array() ), plan( $off, array( '2027-02-01 19:00' ), array(), true ), 'cancelled stays where it is' );

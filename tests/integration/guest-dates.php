@@ -143,6 +143,20 @@ same( array( '01-09 19:00', '01-20 19:00' ), $slots( $id ) );
 same( $ids[0], (int) rows( $id )[1]->id, 'moved' );
 same( 1, count( Store::for_date( $ids[0] ) ), 'with its guest' );
 
+// A series with only one date left, which has guests, made a one-off: it asks too, and offers to move them.
+[ $id, $ids ] = $make();
+book( Dates::get( $ids[3] ), 'last@x.test' );
+at( '2035-01-20 08:00' ); // Only the 23rd is still to come.
+$one   = array( 'start' => '2035-01-25 19:00', 'end' => '2035-01-25 20:00', 'rule' => array( 'freq' => 'none' ) ) + $weekly( 2 );
+$asked = Fields::save( $id, $one );
+same( 'guests', is_wp_error( $asked ) ? $asked->get_error_code() : '', 'asked, not moved without a word' );
+same( '2035-01-23 19:00', Dates::get( $ids[3] )->start_local, 'not moved yet' );
+same( array( array( $ids[3], '2035-01-25 19:00' ) ), array_map( static fn( $a ) => array( $a['id'], $a['to'] ), is_wp_error( $asked ) ? $asked->get_error_data() : array() ), 'move is offered' );
+same( $id, Fields::save( $id, $one, '', array( $ids[3] => 'move' ) ) );
+same( '2035-01-25 19:00', Dates::get( $ids[3] )->start_local, 'moved when the owner chose it' );
+same( 1, count( Store::for_date( $ids[3] ) ), 'with its guest' );
+same( 1, count( array_filter( rows( $id ), static fn( $r ) => '2035-01-25 19:00' === $r->start_local ) ), 'one date on the day' );
+
 // A cancelled date that still lists guests isn't moved to the one-off's day (Review Focus 4).
 fresh();
 at( '2035-01-01 08:00' );

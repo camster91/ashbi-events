@@ -83,16 +83,17 @@ final class Sync {
 	/**
 	 * The work of event(), for callers that hold the lock already.
 	 *
-	 * @param int               $event_id Event.
-	 * @param array<int,string> $choices  For dates with guests that the event no longer happens on: 'move', 'keep' or
-	 *                                    'cancel', by date. The rest stay as they are.
+	 * @param int               $event_id    Event.
+	 * @param array<int,string> $choices     For dates with guests that the event no longer happens on: 'move', 'keep'
+	 *                                       or 'cancel', by date. The rest stay as they are.
+	 * @param bool|null         $was_one_off Whether it happened once before this change. Null: as it does now.
 	 */
-	public static function apply( int $event_id, array $choices = array() ): SyncPlan {
+	public static function apply( int $event_id, array $choices = array(), ?bool $was_one_off = null ): SyncPlan {
 		$when = Fields::schedule( $event_id );
 		if ( ! $when ) {
 			return new SyncPlan();
 		}
-		[ $plan, $open, $one_off, $wanted ] = self::work_out( $event_id, $when );
+		[ $plan, $open, $one_off, $wanted ] = self::work_out( $event_id, $when, $was_one_off );
 
 		$pairs  = self::pairs( $plan, $open, $when );
 		$moving = array();
@@ -146,12 +147,13 @@ final class Sync {
 	/**
 	 * Dates with guests that the event would no longer happen on. Changes nothing.
 	 *
-	 * @param int   $event_id Event.
-	 * @param array $when     The schedule it would have, as Fields::schedule().
+	 * @param int       $event_id    Event.
+	 * @param array     $when        The schedule it would have, as Fields::schedule().
+	 * @param bool|null $was_one_off Whether it happens once now, before the change. Null: as it would after.
 	 * @return array Each has id, when (words), guests (bookings), to (a slot, or '') and to_when (words).
 	 */
-	public static function questions( int $event_id, array $when ): array {
-		[ $plan, $open ] = self::work_out( $event_id, $when );
+	public static function questions( int $event_id, array $when, ?bool $was_one_off = null ): array {
+		[ $plan, $open ] = self::work_out( $event_id, $when, $was_one_off );
 
 		$pairs = self::pairs( $plan, $open, $when );
 		$count = \Ashbi\Events\Guests\Store::dates( $event_id );
@@ -189,11 +191,12 @@ final class Sync {
 	/**
 	 * Work out what to do with an event's dates.
 	 *
-	 * @param int   $event_id Event.
-	 * @param array $when     Schedule.
+	 * @param int       $event_id    Event.
+	 * @param array     $when        Schedule.
+	 * @param bool|null $was_one_off Whether it happened once before this change. Null: as it does now.
 	 * @return array The plan; the dates it's about, by ID; whether it happens once; and the slots it should have.
 	 */
-	private static function work_out( int $event_id, array $when ): array {
+	private static function work_out( int $event_id, array $when, ?bool $was_one_off = null ): array {
 		/**
 		 * Filters which of an event's dates have guests.
 		 *
@@ -246,7 +249,8 @@ final class Sync {
 			),
 			$wanted,
 			$guests,
-			$one_off
+			$one_off,
+			$was_one_off ?? $one_off
 		);
 		return array( $plan, $open, $one_off, $wanted );
 	}
