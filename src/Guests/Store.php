@@ -312,6 +312,11 @@ final class Store {
 	public static function delete( string $column, int $value ): void {
 		global $wpdb;
 		Places::forget();
+		if ( ! in_array( $column, array( 'id', 'date_id', 'event_id' ), true ) ) {
+			return;
+		}
+		// Their email rows first: if this dies part way, the bookings are still there to find them by.
+		\Ashbi\Events\Mail\Queue::forget( array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::table() . " WHERE {$column} = %d", $value ) ) ) );
 		$wpdb->delete( self::table(), array( $column => $value ) );
 	}
 
