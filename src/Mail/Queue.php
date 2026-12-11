@@ -79,7 +79,7 @@ final class Queue {
 	 * @param string $kind  What happened.
 	 */
 	public static function booking( $guest, $kind ): void {
-		if ( is_object( $guest ) && in_array( $kind, self::AT_ONCE, true ) ) {
+		if ( is_object( $guest ) && empty( $guest->quiet ) && in_array( $kind, self::AT_ONCE, true ) ) {
 			self::insert( array( (int) $guest->id ), $kind );
 			self::run( count( self::AT_ONCE ), (int) $guest->id );
 		}

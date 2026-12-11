@@ -116,6 +116,7 @@ final class Menu {
 			'answered'     => __( 'Nothing more was sent. That question was already answered.', 'ashbi-events' ),
 			'failed'       => __( 'That didn\'t work. Reload this page, then try again.', 'ashbi-events' ),
 			'added'        => __( 'Added. We\'ve emailed them their booking.', 'ashbi-events' ),
+			'added_quiet'  => __( 'Added. We didn\'t email them.', 'ashbi-events' ),
 			'added_unsent' => __( 'Added, but their email didn\'t send. Press Resend next to their name to try again.', 'ashbi-events' ),
 			'removed'      => __( 'Removed. Nobody was emailed.', 'ashbi-events' ),
 			'removed_next' => __( 'Removed. Their place went to the next person waiting, and we\'ve emailed them.', 'ashbi-events' ),

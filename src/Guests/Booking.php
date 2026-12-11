@@ -86,16 +86,17 @@ final class Booking {
 	 * @param int   $date_id Date.
 	 * @param array $who     As request().
 	 * @param bool  $over    Even if it's full.
+	 * @param bool  $send    Email them their booking. False tells ashbev_booking's listeners not to.
 	 * @return object|\WP_Error As request().
 	 */
-	public static function add( int $date_id, array $who, bool $over = false ): object {
+	public static function add( int $date_id, array $who, bool $over = false, bool $send = true ): object {
 		$who = self::check( $who );
 		if ( is_wp_error( $who ) ) {
 			return $who;
 		}
 		return self::changing(
 			$date_id,
-			static function ( object $row, array &$news ) use ( $who, $over ): object {
+			static function ( object $row, array &$news ) use ( $who, $over, $send ): object {
 				if ( 'on' !== $row->status || ! Places::takes( $row->event_id ) ) {
 					return new \WP_Error( 'closed', __( 'Sign-ups for this date are closed.', 'ashbi-events' ) );
 				}
@@ -107,7 +108,11 @@ final class Booking {
 				if ( ! $over && null !== $left && $who['seats'] > $left ) {
 					return self::full( $left );
 				}
-				return self::seat( $row, $who, 'booked', 'hand', $news );
+				$guest = self::seat( $row, $who, 'booked', 'hand', $news );
+				if ( ! $send && ! is_wp_error( $guest ) ) {
+					$news[ count( $news ) - 1 ][] = 'quiet';
+				}
+				return $guest;
 			}
 		);
 	}
@@ -216,13 +221,15 @@ final class Booking {
 		} catch ( \RuntimeException $e ) {
 			return self::busy();
 		}
-		foreach ( $news as [ $id, $kind ] ) {
-			$guest = Store::get( $id );
+		foreach ( $news as $one ) {
+			[ $id, $kind ] = $one;
+			$guest         = Store::get( $id );
 			if ( $guest ) {
+				$guest->quiet = isset( $one[2] ); // The owner added them by hand, and chose not to email them.
 				/**
 				 * Something happened to a booking.
 				 *
-				 * @param object $guest Booking.
+				 * @param object $guest Booking. Its quiet is true when nobody should be emailed about it.
 				 * @param string $kind  booked, waiting, place (from the waiting list) or cancelled.
 				 */
 				do_action( 'ashbev_booking', $guest, $kind );

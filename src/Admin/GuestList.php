@@ -61,13 +61,17 @@ final class GuestList {
 		}
 		if ( 'add' === $does ) {
 			$who = isset( $_POST['ashbev'] ) && is_array( $_POST['ashbev'] ) ? wp_unslash( $_POST['ashbev'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Booking::add() checks each field.
-			$got = self::add( $date, $who, ! empty( $_POST['over'] ) );
+			$send = '0' !== ( $who['send'] ?? '1' ); // The box is ticked to start with.
+			$got  = self::add( $date, $who, ! empty( $_POST['over'] ), $send );
 			if ( is_wp_error( $got ) ) {
 				self::$tried = array(
 					'who'   => $who,
 					'error' => $got,
 				);
 				return;
+			}
+			if ( ! $send ) {
+				self::back( 'added_quiet' );
 			}
 			self::back( Queue::failed( array( $got->id ) ) ? 'added_unsent' : 'added' );
 		}
@@ -178,14 +182,15 @@ final class GuestList {
 	 * @param int   $date_id Date.
 	 * @param array $who     name, email and seats, as typed.
 	 * @param bool  $over    Even if it's full.
+	 * @param bool  $send    Email them their booking.
 	 * @return object|\WP_Error As Booking::add().
 	 */
-	public static function add( int $date_id, array $who, bool $over ): object {
+	public static function add( int $date_id, array $who, bool $over, bool $send = true ): object {
 		$row = Dates::get( $date_id );
 		if ( ! $row || ! self::may( $row->event_id ) ) {
 			return new \WP_Error( 'failed', __( 'That didn\'t work. Reload this page, then try again.', 'ashbi-events' ) );
 		}
-		return Booking::add( $date_id, $who, $over );
+		return Booking::add( $date_id, $who, $over, $send );
 	}
 
 	/**
@@ -420,9 +425,15 @@ final class GuestList {
 			$bad( 'email' ) . $bad( 'again' )
 		);
 		$inner .= sprintf( '<p><label for="ashbev-add-seats">%s</label><select id="ashbev-add-seats" name="ashbev[seats]"%s>%s</select></p>', esc_html__( 'People', 'ashbi-events' ), $bad( 'seats' ), $seats );
+		// An unticked box sends nothing, so the hidden 0 says so; a ticked one's 1 comes after it and wins.
+		$inner .= sprintf(
+			'<p><input type="hidden" name="ashbev[send]" value="0"><label><input type="checkbox" name="ashbev[send]" value="1"%s> %s</label></p>',
+			'0' === $value( 'send' ) ? '' : ' checked',
+			esc_html__( 'Email them their booking', 'ashbi-events' )
+		);
 		// Plain Add comes first: pressing Enter in a field uses the first button, and going over must be pressed for.
 		$inner .= '<p class="ashbev-panel__do"><button class="button' . ( $full ? '' : ' button-primary' ) . '">' . esc_html__( 'Add', 'ashbi-events' ) . '</button>' . ( $full ? ' <button class="button button-primary" name="over" value="1">' . esc_html__( 'Add anyway', 'ashbi-events' ) . '</button>' : '' ) . '</p>';
-		$inner .= '<p class="description">' . esc_html__( 'We\'ll email them their booking, with a link to cancel.', 'ashbi-events' ) . '</p>';
+		$inner .= '<p class="description">' . esc_html__( 'The email has their booking, with a link to cancel.', 'ashbi-events' ) . '</p>';
 
 		return sprintf(
 			'<details class="ashbev-panel ashbev-guests__add"%s><summary>%s</summary>%s</details>',

@@ -153,6 +153,28 @@ has( 'redirect:', $got );
 has( 'ashbev_said=added', $got );
 same( 'booked', Store::find( $barn->id, 'c@x.test' )->status, 'added anyway' );
 same( 'hand', Store::find( $barn->id, 'c@x.test' )->source );
+$mails = static fn( int $guest_id ): int => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}ashbev_mail WHERE guest_id = %d", $guest_id ) );
+same( 1, $mails( Store::find( $barn->id, 'c@x.test' )->id ), 'emailed their booking' );
+// "Email them their booking" is ticked to start with. Untick it, and nobody is emailed, even past "Add anyway".
+$html = GuestList::html( array( 'date' => $barn->id ) );
+has( 'Email them their booking', $html );
+ok( (bool) preg_match( '~<input type="checkbox"[^>]*name="ashbev\[send\]" value="1" checked~', $html ), 'ticked to start with' );
+has( '<input type="hidden" name="ashbev[send]" value="0">', $html, 'unticked still says so' );
+$quiet = array( 'send' => '0' ) + $who( 'Quinn Quiet', 'q@x.test' );
+same( '', $press( array( '_wpnonce' => $nonce(), 'do' => 'add', 'ashbev' => $quiet ), $barn->id ), 'full: asks' );
+$html = GuestList::html( array( 'date' => $barn->id ) );
+has( 'Add them anyway?', $html );
+ok( (bool) preg_match( '~<input type="checkbox"[^>]*name="ashbev\[send\]" value="1">~', $html ), 'still unticked when asked' );
+$got = $press( array( '_wpnonce' => $nonce(), 'do' => 'add', 'over' => '1', 'ashbev' => $quiet ), $barn->id );
+has( 'ashbev_said=added_quiet', $got );
+$quinn = Store::find( $barn->id, 'q@x.test' );
+same( 'booked', $quinn->status ?? '', 'added' );
+same( 0, $mails( (int) ( $quinn->id ?? 0 ) ), 'not emailed' );
+$_GET = array( 'ashbev_said' => 'added_quiet' );
+has( 'Added. We didn&#039;t email them.', Menu::notice(), 'the owner is told' );
+// Ticked, as the form sends it.
+has( 'ashbev_said=added', $press( array( '_wpnonce' => $nonce(), 'do' => 'add', 'over' => '1', 'ashbev' => array( 'send' => '1' ) + $who( 'Tess Told', 't@x.test' ) ), $barn->id ) );
+same( 1, $mails( Store::find( $barn->id, 't@x.test' )->id ), 'emailed' );
 $press( array( '_wpnonce' => $nonce(), 'do' => 'add', 'ashbev' => $who( '', 'bad' ) ), $barn->id );
 $html = GuestList::html( array( 'date' => $barn->id ) );
 has( 'Type your name.', $html );
