@@ -1,6 +1,6 @@
 === Ashbi Events ===
 Contributors: camster91
-Tags: events, calendar, event calendar, recurring events, schedule
+Tags: events, calendar, event calendar, recurring events, rsvp
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
@@ -8,7 +8,7 @@ Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Add events in seconds, repeat them any way you like, and show them in seven looks or your own design. All free.
+Add events in seconds, repeat them any way you like, take RSVPs, and show them in seven looks or your own design. All free.
 
 == Description ==
 
@@ -40,7 +40,19 @@ Built your site with an AI tool or a designer? Keep the design. You change the e
 * A shortcode with your own HTML, for page builders.
 * Single details anywhere, such as the next date of one event.
 
-RSVPs and tickets aren't in yet. For now, an event can link to wherever people book.
+**RSVPs**
+
+Let people sign up for an event right on your site. It's free for you and for them.
+
+* Sign-up form: name, email, how many people are coming (1 to 10), and one question of your own if you like. It works on cached pages and with JavaScript off.
+* Set how many places a date has. When it's full, people can join the waiting list. When someone cancels, the next person in line gets the place and an email to say so.
+* Emails send themselves: booked, on the waiting list, got a place, and a reminder the day before. Write your own words, or use ours. You're always asked before guests are emailed about a change.
+* Each guest gets a private link to see or cancel their booking, with an "Add to calendar" button and a QR code.
+* The guest list for each date: search it, add people by hand, see who's waiting, and download it as a CSV spreadsheet.
+* Check in at the door: tick names on the guest list, or scan a guest's QR code with your phone while signed in.
+* Guest details are deleted 12 months after the date ends, or when you choose. Guests can ask for a copy of their bookings, or for them to be erased, with WordPress's own privacy tools.
+
+An event can also just link to wherever people book.
 
 == Shortcodes ==
 
@@ -81,9 +93,17 @@ Yes. Use the shortcodes in any builder. On the Design screen, pick a design and 
 
 On WordPress 6.9 and up, an assistant you connect to WordPress can list events, draft an event or cancel a date, with your permissions. New events are always drafts for a person to check. Nothing in this plugin contacts an AI service.
 
+= What do you keep about guests? =
+
+Their name, email, how many are coming, their answer to your question, and whether they checked in. Nothing is sent to another site. Guest details are deleted 12 months after the date ends. You can change that to 1, 3, 6 or 24 months, or keep them, in Events, then Settings.
+
+To stop spam, the sign-up form keeps a scrambled (hashed) key made from each visitor's connection for 10 minutes, then deletes it. The IP address itself isn't kept.
+
+To give someone a copy of their bookings, or erase them, go to Tools, then Export Personal Data or Erase Personal Data. Erasing frees their places for the waiting list. Suggested words for your privacy policy are in Settings, then Privacy.
+
 = What happens to my events if I delete the plugin? =
 
-They're kept, unless you tick "Delete all events and settings too" in Events, then Settings.
+They're kept, with their guests, unless you tick "Delete all events, guests and settings too" in Events, then Settings.
 
 == External services ==
 
@@ -92,6 +112,12 @@ This plugin never contacts another site. It has three kinds of link to outside s
 * A place on an event page links to Google Maps, with that place and address. [Terms](https://policies.google.com/terms), [privacy](https://policies.google.com/privacy).
 * "Add to calendar" has a link to Google Calendar, with the event's name, time, place and web address. Same terms and privacy as above.
 * Links you add yourself, such as where to join or watch.
+
+QR codes are made on your own site. Nothing is sent anywhere to make them.
+
+== Credits ==
+
+QR codes are drawn with a changed copy of [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, under the MIT license. See the LICENSE file.
 
 == Changelog ==
 

@@ -210,6 +210,19 @@ final class Queue {
 	}
 
 	/**
+	 * Remove every email row for these bookings, when the bookings go.
+	 *
+	 * @param int[] $guest_ids Bookings.
+	 */
+	public static function forget( array $guest_ids ): void {
+		global $wpdb;
+		$guest_ids = array_values( array_filter( array_unique( array_map( 'intval', $guest_ids ) ) ) );
+		foreach ( array_chunk( $guest_ids, 500 ) as $chunk ) {
+			$wpdb->query( 'DELETE FROM ' . self::table() . ' WHERE guest_id IN (' . implode( ',', $chunk ) . ')' );
+		}
+	}
+
+	/**
 	 * Write the rows.
 	 *
 	 * @param int[]  $guest_ids Bookings.

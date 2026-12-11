@@ -9,13 +9,14 @@ declare( strict_types=1 );
 
 namespace Ashbi\Events\Admin;
 
+use Ashbi\Events\Guests\Privacy;
 use Ashbi\Events\Mail\Message;
 use Ashbi\Events\Mail\Reminders;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Emails to guests, and what happens to your events if you delete the plugin. Only people who can manage the site's
+ * Emails to guests, how long guests are kept, and what happens to your events if you delete the plugin. Only people who can manage the site's
  * options can save them: WordPress checks that on options.php.
  */
 final class Settings {
@@ -64,6 +65,24 @@ final class Settings {
 				'sanitize_callback' => array( self::class, 'clean_remind' ),
 			)
 		);
+		register_setting(
+			'ashbev_settings',
+			Privacy::OPTION,
+			array(
+				'type'              => 'string',
+				'default'           => Privacy::START,
+				'sanitize_callback' => array( self::class, 'clean_keep' ),
+			)
+		);
+	}
+
+	/**
+	 * Tidy how long guests are kept.
+	 *
+	 * @param mixed $value What was sent.
+	 */
+	public static function clean_keep( mixed $value ): string {
+		return is_string( $value ) && in_array( $value, Privacy::CHOICES, true ) ? $value : Privacy::START;
 	}
 
 	/**
@@ -116,7 +135,7 @@ final class Settings {
 		settings_errors();
 		echo '<form method="post" action="' . esc_url( admin_url( 'options.php' ) ) . '" class="ashbev-panel">';
 		settings_fields( 'ashbev_settings' );
-		echo self::emails(), self::html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
+		echo self::emails(), self::keep(), self::html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
 		echo '<button class="button button-primary">' . esc_html__( 'Save', 'ashbi-events' ) . '</button></form></div>';
 	}
 
@@ -129,8 +148,31 @@ final class Settings {
 			esc_html__( 'If you delete this plugin', 'ashbi-events' ),
 			esc_attr( self::OPTION ),
 			checked( get_option( self::OPTION ), 'yes', false ),
-			esc_html__( 'Delete all events and settings too', 'ashbi-events' ),
-			esc_html__( 'Leave this off and your events will be here if you come back. Your pages and photos are always kept.', 'ashbi-events' )
+			esc_html__( 'Delete all events, guests and settings too', 'ashbi-events' ),
+			esc_html__( 'Leave this off and your events and guests will be here if you come back. Your pages and photos are always kept.', 'ashbi-events' )
+		);
+	}
+
+	/**
+	 * How long guests are kept.
+	 */
+	public static function keep(): string {
+		$now     = Privacy::months();
+		$options = '';
+		foreach ( Privacy::CHOICES as $choice ) {
+			$label    = 'keep' === $choice
+				? __( 'Keep them', 'ashbi-events' )
+				/* translators: %d: how many months. */
+				: sprintf( _n( '%d month after the date ends', '%d months after the date ends', (int) $choice, 'ashbi-events' ), (int) $choice );
+			$options .= sprintf( '<option value="%s"%s>%s</option>', esc_attr( $choice ), selected( $now, $choice, false ), esc_html( $label ) );
+		}
+		return sprintf(
+			'<h2>%s</h2><p><label for="ashbev-keep">%s</label><br><select id="ashbev-keep" name="%s">%s</select></p><p class="description">%s</p>',
+			esc_html__( 'Guest details', 'ashbi-events' ),
+			esc_html__( 'Delete guests\' names, emails and answers', 'ashbi-events' ),
+			esc_attr( Privacy::OPTION ),
+			$options,
+			esc_html__( 'Old guest details are deleted once a day. To give someone a copy of their bookings, or erase them, go to Tools, then Export Personal Data or Erase Personal Data.', 'ashbi-events' )
 		);
 	}
 

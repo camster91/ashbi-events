@@ -13,13 +13,17 @@ require_once __DIR__ . '/src/Autoloader.php';
 
 $ashbev_clean_up = static function (): void {
 	global $wpdb;
-	wp_clear_scheduled_hook( \Ashbi\Events\Dates\Sync::HOOK );
+	foreach ( \Ashbi\Events\Install::jobs() as $ashbev_job ) {
+		wp_unschedule_hook( $ashbev_job );
+	}
 	if ( 'yes' !== get_option( 'ashbev_delete_data' ) ) {
 		return;
 	}
 
 	// Events and categories. WordPress needs to know about them to take everything that goes with them.
 	\Ashbi\Events\Event\Type::add_types();
+	// Everything goes, guests too, so an event with guests coming isn't kept back. (Only when the plugin's code is loaded.)
+	remove_filter( 'pre_delete_post', array( \Ashbi\Events\Event\Type::class, 'keep' ), 10 );
 	do {
 		$ashbev_ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s LIMIT 100", \Ashbi\Events\Event\Type::POST ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- one-time cleanup.
 		$ashbev_got = 0;
@@ -39,10 +43,12 @@ $ashbev_clean_up = static function (): void {
 	}
 
 	\Ashbi\Events\Event\Access::remove();
+	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Mail\Queue::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Guests\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Dates\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 
-	foreach ( array( 'ashbev_', '_ashbev_' ) as $ashbev_start ) {
+	// Settings, and short-lived notes such as the sign-up spam counts.
+	foreach ( array( 'ashbev_', '_ashbev_', '_transient_ashbev_', '_transient_timeout_ashbev_' ) as $ashbev_start ) {
 		$ashbev_names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $ashbev_start ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- one-time cleanup.
 		foreach ( $ashbev_names as $ashbev_name ) {
 			delete_option( $ashbev_name );

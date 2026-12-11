@@ -226,6 +226,46 @@ final class Store {
 	}
 
 	/**
+	 * Every booking made with an email, oldest first, with when its date starts.
+	 *
+	 * @param string $email  Email.
+	 * @param int    $most   How many.
+	 * @param int    $offset After how many.
+	 * @return object[]
+	 */
+	public static function for_email( string $email, int $most, int $offset = 0 ): array {
+		global $wpdb;
+		return array_map( array( self::class, 'row' ), $wpdb->get_results( $wpdb->prepare( 'SELECT g.*, d.start_local FROM ' . self::table() . ' g LEFT JOIN ' . Dates::table() . ' d ON d.id = g.date_id WHERE g.email = %s ORDER BY g.id LIMIT %d OFFSET %d', strtolower( trim( $email ) ), $most, $offset ) ) );
+	}
+
+	/**
+	 * Bookings for dates that ended before a time. A booking whose date is gone counts from when it was made.
+	 *
+	 * @param string $before UTC.
+	 * @param int    $most   How many.
+	 * @return int[]
+	 */
+	public static function old( string $before, int $most ): array {
+		global $wpdb;
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT g.id FROM ' . self::table() . ' g LEFT JOIN ' . Dates::table() . ' d ON d.id = g.date_id WHERE d.end_utc < %s OR ( d.id IS NULL AND g.created_utc < %s ) ORDER BY g.id LIMIT %d', $before, $before, $most ) ) );
+	}
+
+	/**
+	 * Remove these bookings for good.
+	 *
+	 * @param int[] $ids Bookings.
+	 */
+	public static function remove( array $ids ): int {
+		global $wpdb;
+		$ids = array_values( array_filter( array_unique( array_map( 'intval', $ids ) ) ) );
+		if ( ! $ids ) {
+			return 0;
+		}
+		Places::forget();
+		return (int) $wpdb->query( 'DELETE FROM ' . self::table() . ' WHERE id IN (' . implode( ',', $ids ) . ')' );
+	}
+
+	/**
 	 * Add a booking.
 	 *
 	 * @param array $columns Columns.

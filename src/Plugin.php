@@ -26,6 +26,7 @@ final class Plugin {
 		Guests\Booking::register();
 		Guests\SignUp::register();
 		Guests\BookingPage::register();
+		Guests\Privacy::register();
 		Mail\Queue::register();
 		Mail\Reminders::register();
 		Display\Style::register();

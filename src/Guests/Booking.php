@@ -137,6 +137,33 @@ final class Booking {
 	}
 
 	/**
+	 * Remove a booking for good, as WordPress's erase tool asks, and give its places to whoever's next. A booking
+	 * whose date is gone has no places to give.
+	 *
+	 * @param int $id Booking.
+	 * @return bool It's gone.
+	 */
+	public static function erase( int $id ): bool {
+		$guest = Store::get( $id );
+		if ( ! $guest ) {
+			return true;
+		}
+		if ( ! Dates::get( $guest->date_id ) ) {
+			Store::delete( 'id', $id );
+			return true;
+		}
+		$done = self::changing(
+			$guest->date_id,
+			static function ( object $row, array &$news ) use ( $id ): bool {
+				Store::delete( 'id', $id );
+				$news = self::fill( $row );
+				return true;
+			}
+		);
+		return true === $done;
+	}
+
+	/**
 	 * Give an event's free places to whoever's waiting, after something about it changed.
 	 *
 	 * @param int $event_id Event.
