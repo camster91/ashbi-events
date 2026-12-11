@@ -109,6 +109,9 @@ final class Menu {
 			'match'     => __( 'Event pages have your design now.', 'ashbi-events' ),
 			'guests'    => __( 'People have signed up for that event. Cancel its upcoming dates first.', 'ashbi-events' ),
 			'none'      => __( 'Pick at least one event first.', 'ashbi-events' ),
+			'emailed'   => __( 'Emails are on their way to your guests. They go out a few at a time.', 'ashbi-events' ),
+			'quiet'     => __( 'OK. Nobody was emailed.', 'ashbi-events' ),
+			'answered'  => __( 'Nothing more was sent. That question was already answered.', 'ashbi-events' ),
 			'failed'    => __( 'That didn\'t work. Reload this page, then try again.', 'ashbi-events' ),
 		);
 		if ( ! isset( $messages[ $said ] ) ) {

@@ -49,6 +49,7 @@ $ashbev_clean_up = static function (): void {
 		}
 	}
 	delete_option( \Ashbi\Events\Event\Type::CATEGORY . '_children' );
+	delete_metadata( 'user', 0, \Ashbi\Events\Admin\Ask::meta_key(), '', true ); // Questions about emailing guests.
 };
 
 if ( is_multisite() ) {

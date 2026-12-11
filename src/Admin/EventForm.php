@@ -191,7 +191,7 @@ final class EventForm {
 
 		$status = isset( $_POST['save'] ) && 'publish' === $_POST['save'] && current_user_can( 'publish_ashbev_events' ) ? 'publish' : 'draft'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in load().
 		$picked = array_filter( (array) ( $raw['guests'] ?? array() ), 'is_string' );
-		$saved  = self::$wrong ? new \WP_Error() : Fields::save( $id, $sent, $status, $picked );
+		$saved  = self::$wrong ? new \WP_Error() : Ask::watch( $id, static fn() => Fields::save( $id, $sent, $status, $picked ) );
 		if ( is_wp_error( $saved ) ) {
 			foreach ( $saved->get_error_codes() as $code ) {
 				self::$wrong[ $code ] = $saved->get_error_message( $code );
@@ -279,7 +279,7 @@ final class EventForm {
 			}
 		}
 		try {
-			Sync::locked( $row->event_id, static fn() => Store::edit_date( $row->id, $own ) );
+			Ask::watch( $row->event_id, static fn() => Sync::locked( $row->event_id, static fn() => Store::edit_date( $row->id, $own ) ) );
 		} catch ( \RuntimeException $e ) {
 			self::$wrong['busy'] = $e->getMessage();
 			self::$typed         = $raw;
@@ -381,7 +381,7 @@ final class EventForm {
 			esc_html__( 'All events', 'ashbi-events' ),
 			'publish' === get_post_status( $id ) && $id ? sprintf( ' <a class="button" href="%s">%s</a>', esc_url( $row ? Details::link( $row ) : (string) get_permalink( $id ) ), esc_html__( 'See it', 'ashbi-events' ) ) : ''
 		);
-		echo Menu::notice(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
+		echo Menu::notice(), Ask::panel(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
 		if ( '' === $scope ) {
 			self::choose( $id, $row );
 		} elseif ( 'one' === $scope ) {

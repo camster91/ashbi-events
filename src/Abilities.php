@@ -16,6 +16,7 @@ use Ashbi\Events\Dates\Store;
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Event\Access;
 use Ashbi\Events\Event\Fields;
+use Ashbi\Events\Guests\Store as Guests;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -178,7 +179,7 @@ final class Abilities {
 			'cancel-date',
 			array(
 				'label'            => __( 'Cancel a date', 'ashbi-events' ),
-				'description'      => __( 'Marks one date of an event as cancelled. It stays on the site, marked "Cancelled". Nobody is emailed. A person can put it back.', 'ashbi-events' ),
+				'description'      => __( 'Marks one date of an event as cancelled. It stays on the site, marked "Cancelled". A person can put it back. Guests are not emailed: guests says how many signed up, and the person you act for is asked on the Events screen whether to email them.', 'ashbi-events' ),
 				'input_schema'     => array(
 					'type'       => 'object',
 					'required'   => array( 'date' ),
@@ -189,6 +190,8 @@ final class Abilities {
 					'properties' => array(
 						'date'      => $number,
 						'cancelled' => $yes,
+						'guests'    => $number,
+						'emailed'   => $yes,
 					),
 				),
 				'execute_callback' => array( self::class, 'cancel' ),
@@ -262,11 +265,14 @@ final class Abilities {
 	 * @param mixed $input Which.
 	 */
 	public static function cancel( mixed $input ): array|\WP_Error {
-		$id  = is_array( $input ) ? absint( $input['date'] ?? 0 ) : 0;
-		$did = EventList::act( 'cancel', $id );
+		$id     = is_array( $input ) ? absint( $input['date'] ?? 0 ) : 0;
+		$guests = $id ? Guests::seats( array( $id ) )[ $id ]['bookings'] : 0;
+		$did    = EventList::act( 'cancel', $id );
 		return is_wp_error( $did ) ? $did : array(
 			'date'      => $id,
 			'cancelled' => true,
+			'guests'    => $guests,
+			'emailed'   => false, // Only a person pressing Send emails anyone.
 		);
 	}
 }

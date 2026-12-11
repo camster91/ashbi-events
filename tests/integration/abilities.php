@@ -50,7 +50,7 @@ same( 1, count( $get( 'list-events' )->execute( array( 'limit' => 1 ) )['dates']
 same( array( 'Old' ), array_column( $get( 'list-events' )->execute( array( 'past' => true ) )['dates'], 'name' ) );
 
 // Calling a date off.
-same( array( 'date' => $first['date'], 'cancelled' => true ), $get( 'cancel-date' )->execute( array( 'date' => $first['date'] ) ) );
+same( array( 'date' => $first['date'], 'cancelled' => true, 'guests' => 0, 'emailed' => false ), $get( 'cancel-date' )->execute( array( 'date' => $first['date'] ) ) );
 same( 'cancelled', Store::get( $first['date'] )->status );
 ok( is_wp_error( $get( 'cancel-date' )->execute( array( 'date' => 999999 ) ) ), 'no such date' );
 

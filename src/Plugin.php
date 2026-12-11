@@ -40,6 +40,7 @@ final class Plugin {
 			Admin\Menu::register();
 			Admin\EventList::register();
 			Admin\EventForm::register();
+			Admin\Ask::register();
 			Admin\Settings::register();
 			Admin\Studio::register();
 			Admin\QuickStart::register();

@@ -49,7 +49,7 @@ final class EventList {
 		echo '<div class="wrap ashbev-studio ashbev-admin">';
 		echo '<div class="ashbev-studio__header"><div class="ashbev-studio__brand"><h1>' . esc_html__( 'Events', 'ashbi-events' ) . '</h1></div>';
 		printf( '<div class="ashbev-studio__actions"><a class="button button-primary" href="%s">%s</a></div></div>', esc_url( Menu::url( EventForm::PAGE ) ), esc_html__( 'Add event', 'ashbi-events' ) );
-		echo Menu::notice(), self::html( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
+		echo Menu::notice(), Ask::panel(), self::html( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
 		echo '</div>';
 	}
 
@@ -352,7 +352,7 @@ final class EventList {
 			case 'cancel':
 			case 'restore':
 				try {
-					$done = $date && Sync::locked( $event, static fn() => Store::set_status( $id, 'cancel' === $does ? 'cancelled' : 'on' ) );
+					$done = $date && Ask::watch( $event, static fn() => Sync::locked( $event, static fn() => Store::set_status( $id, 'cancel' === $does ? 'cancelled' : 'on' ) ) );
 				} catch ( \RuntimeException $e ) {
 					return $error;
 				}

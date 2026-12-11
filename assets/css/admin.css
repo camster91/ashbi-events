@@ -360,3 +360,38 @@
 	align-items: center;
 	min-height: 44px;
 }
+
+/* "Email guests about this?" */
+.ashbev-ask {
+	border-color: #dba617;
+	border-left-width: 4px;
+}
+
+.ashbev-ask h2 {
+	font-size: 1.3em;
+	margin: 16px 0 8px;
+}
+
+.ashbev-ask ul {
+	list-style: disc;
+	margin: 0 0 16px 20px;
+}
+
+.ashbev-ask li {
+	overflow-wrap: anywhere;
+}
+
+.ashbev-ask form {
+	margin: 0;
+}
+
+@media (max-width: 480px) {
+	.ashbev-ask .ashbev-panel__do form {
+		flex: 1 1 100%;
+	}
+
+	.ashbev-ask .ashbev-panel__do .button {
+		justify-content: center;
+		width: 100%;
+	}
+}
