@@ -76,8 +76,10 @@ $id = event( array( 'start' => '2027-03-07 19:00', 'end' => '2027-03-07 21:00', 
 same( array( '2027-03-08 00:00:00', '2027-03-14 23:00:00' ), col( $id, 'start_utc' ), 'Toronto clock change' );
 update_option( 'timezone_string', 'America/Vancouver' );
 same( array( '2027-03-07 19:00', '2027-03-14 19:00' ), col( $id, 'start_local' ), 'still 7 pm' );
-same( array( '2027-03-08 03:00:00', '2027-03-15 02:00:00' ), col( $id, 'start_utc' ), 'Vancouver' );
-same( array( '2027-03-08 05:00:00', '2027-03-15 04:00:00' ), col( $id, 'end_utc' ), 'Vancouver end' );
+// Worked out with PHP's own time-zone data, which may or may not have British Columbia on permanent time.
+$vancouver = static fn( string $local ): string => ( new DateTimeImmutable( $local, new DateTimeZone( 'America/Vancouver' ) ) )->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+same( array( $vancouver( '2027-03-07 19:00' ), $vancouver( '2027-03-14 19:00' ) ), col( $id, 'start_utc' ), 'Vancouver' );
+same( array( $vancouver( '2027-03-07 21:00' ), $vancouver( '2027-03-14 21:00' ) ), col( $id, 'end_utc' ), 'Vancouver end' );
 
 // Past midnight, it's still on (Review Focus 2). All day means the whole day.
 fresh();
