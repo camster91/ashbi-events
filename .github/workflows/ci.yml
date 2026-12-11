@@ -21,11 +21,15 @@ jobs:
         run: bash tests/run.sh
 
   wordpress:
+    name: wordpress (WP ${{ matrix.wp }}, WooCommerce ${{ matrix.wc }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        wp: ['latest', '6.6']
+        include:
+          - { wp: latest, wc: latest }
+          - { wp: '6.6', wc: '9.0.0' }
+          - { wp: latest, wc: none }
     env:
       WP_ENV_CORE: ${{ matrix.wp == '6.6' && 'WordPress/WordPress#6.6' || '' }}
     steps:
@@ -39,6 +43,11 @@ jobs:
         run: |
           npx --yes @wordpress/env@10 run cli wp core version
           npx --yes @wordpress/env@10 run cli wp plugin activate ashbi-events
+      - name: Install WooCommerce ${{ matrix.wc }}
+        if: matrix.wc != 'none'
+        run: |
+          npx --yes @wordpress/env@10 run cli wp plugin install woocommerce ${{ matrix.wc != 'latest' && format('--version={0}', matrix.wc) || '' }} --activate
+          npx --yes @wordpress/env@10 run cli wp eval-file wp-content/plugins/ashbi-events/tests/shop-setup.php
       - name: WordPress tests
         run: bash tests/wordpress.sh npx --yes @wordpress/env@10 run cli
 
@@ -56,6 +65,10 @@ jobs:
         run: npx --yes @wordpress/env@10 start
       - name: Activate the plugin
         run: npx --yes @wordpress/env@10 run cli wp plugin activate ashbi-events
+      - name: Install WooCommerce
+        run: |
+          npx --yes @wordpress/env@10 run cli wp plugin install woocommerce --activate
+          npx --yes @wordpress/env@10 run cli wp eval-file wp-content/plugins/ashbi-events/tests/shop-setup.php
       - name: Browser tests
         run: bash tests/browser.sh npx --yes @wordpress/env@10 run cli
       - uses: actions/upload-artifact@v4

@@ -13,9 +13,23 @@ function at( ?string $utc ): void {
 	$GLOBALS['ashbev_test_now'] = null === $utc ? null : strtotime( $utc . ' UTC' );
 }
 
-/** Start clean: no events, dates or categories, UTC, admin signed in. */
+/** Start clean: no events, dates, categories, guests, tickets or orders, an empty cart, UTC, admin signed in. */
 function fresh( string $zone = 'UTC' ): void {
 	global $wpdb;
+	if ( Ashbi\Events\Tickets\Shop::ready() ) {
+		$statuses = array_merge( array_keys( wc_get_order_statuses() ), array( 'trash', 'draft', 'auto-draft', 'checkout-draft' ) );
+		$orders   = wc_get_orders( array( 'type' => array( 'shop_order_refund', 'shop_order' ), 'status' => $statuses, 'limit' => -1, 'return' => 'ids' ) );
+		foreach ( $orders as $order_id ) {
+			$order = wc_get_order( $order_id );
+			if ( $order ) {
+				$order->delete( true );
+			}
+		}
+		if ( WC()->cart ) {
+			WC()->cart->empty_cart();
+		}
+	}
+	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_tickets" );
 	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_guests" );
 	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_mail" );
 	// Spam limits and other short-lived notes, so a test can run twice within 10 minutes.
@@ -32,6 +46,25 @@ function fresh( string $zone = 'UTC' ): void {
 	update_option( 'timezone_string', $zone );
 	at( null );
 	wp_set_current_user( 1 );
+}
+
+/**
+ * Is WooCommerce on and new enough to sell tickets? A test that needs it starts with
+ * `if ( ! shop() ) { done(); return; }`, which passes as skipped.
+ */
+function shop(): bool {
+	$ready = Ashbi\Events\Tickets\Shop::ready();
+	if ( ! $ready ) {
+		$GLOBALS['ashbev_t']['skip'] = true;
+	}
+	return $ready;
+}
+
+/** Keep WooCommerce orders in its own tables ('hpos') or as posts ('posts'). Only with no orders. */
+function storage( string $kind ): void {
+	update_option( 'woocommerce_custom_orders_table_data_sync_enabled', 'no' );
+	update_option( 'woocommerce_custom_orders_table_enabled', 'hpos' === $kind ? 'yes' : 'no' );
+	wp_cache_flush();
 }
 
 /** Make an event straight in the database, then its dates. */

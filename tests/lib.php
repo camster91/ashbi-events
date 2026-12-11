@@ -59,6 +59,8 @@ function lacks( string $needle, string $haystack, string $name = '' ): void {
 
 function done(): void {
 	$t = $GLOBALS['ashbev_t'];
-	echo "{$t['pass']} passed, {$t['fail']} failed\n";
-	exit( $t['fail'] > 0 || 0 === $t['pass'] ? 1 : 0 );
+	// A test that found nothing to check fails, unless it skipped itself (see shop() in wp.php).
+	$skipped = 0 === $t['pass'] && 0 === $t['fail'] && ! empty( $t['skip'] );
+	echo $skipped ? "skipped\n" : "{$t['pass']} passed, {$t['fail']} failed\n";
+	exit( $t['fail'] > 0 || ( 0 === $t['pass'] && ! $skipped ) ? 1 : 0 );
 }
