@@ -20,11 +20,14 @@ $mine   = static fn( WC_Order|WP_Error $order ): array => is_wp_error( $order ) 
 $taken  = 'Someone just took the last spot.';
 
 $row = tickets( 3 );
+Places::prime( array( $row ) );
 same( 3, Places::left( $row ), 'counted once, and remembered' );
+same( array(), Places::sold( $row ) );
 $a = buy( $row, array( 'Adult' => 2 ) );
+same( 1, Places::left( $row ), 'what this visit remembered is forgotten once seats are held' );
+same( array( type_id( $row, 'Adult' ) => 2 ), Places::sold( $row ) );
 same( 'held', Guests\Store::for_date( $row->id )[0]->status );
 same( 1, Places::left( $row, true ) );
-same( 1, Places::left( $row ), 'what this visit remembered is forgotten once seats are held' );
 $guest = Guests\Store::for_date( $row->id )[0];
 same( array( 'Sam', 'sam@x.test', 2, 'order', $a->get_id(), null ), array( $guest->name, $guest->email, $guest->seats, $guest->source, $guest->order_id, $guest->place_utc ) );
 ok( abs( strtotime( $guest->until_utc . ' UTC' ) - ( Sync::now() + HOUR_IN_SECONDS ) ) <= 5, 'held for 60 minutes from when it was placed' );
@@ -47,12 +50,16 @@ same( array( 'cancelled' ), wp_list_pluck( Tickets\Store::for_order( $b->get_id(
 at( null );
 
 // The last seat, from five processes at once: exactly one holds it.
+for ( $race = 1; $race <= 10; $race++ ) { // TEMPORARY: ten times running, to prove it.
+$started = microtime( true );
 $one  = tickets( 1 );
 $go   = array_map( static fn( $i ) => elsewhere( "require '" . dirname( __DIR__ ) . "/wp.php'; echo is_wp_error( buy( Ashbi\\Events\\Dates\\Store::get( {$one->id} ), array( 'Adult' => 1 ) ) ) ? 'no' : 'yes';" ), range( 1, 5 ) );
 $said = array_count_values( array_map( static fn( $wait ) => trim( $wait() ), $go ) );
 ksort( $said );
-same( array( 'no' => 4, 'yes' => 1 ), $said );
+same( array( 'no' => 4, 'yes' => 1 ), $said, "race {$race}" );
 same( 0, Places::left( $one, true ) );
+fwrite( STDERR, sprintf( "RACE %d: %s in %.1fs\n", $race, wp_json_encode( $said ), microtime( true ) - $started ) );
+}
 
 // Hold stock 0 or blank: 60 minutes.
 update_option( 'woocommerce_hold_stock_minutes', '0' );

@@ -59,7 +59,8 @@ final class Store {
 			UNIQUE KEY token (token),
 			KEY date_status (date_id,status),
 			KEY event_id (event_id),
-			KEY email (email)
+			KEY email (email),
+			KEY order_id (order_id)
 			) {$wpdb->get_charset_collate()};"
 		);
 	}
@@ -117,6 +118,21 @@ final class Store {
 			$sql .= $wpdb->prepare( ' AND (name LIKE %s OR email LIKE %s)', $like, $like );
 		}
 		return array_map( array( self::class, 'row' ), $wpdb->get_results( $sql . " ORDER BY status = 'waiting', IF(status = 'waiting', '', name), id" ) );
+	}
+
+	/**
+	 * Every booking some orders made, any status, oldest first.
+	 *
+	 * @param int[] $order_ids Orders.
+	 * @return object[]
+	 */
+	public static function for_orders( array $order_ids ): array {
+		global $wpdb;
+		$order_ids = array_values( array_filter( array_unique( array_map( 'intval', $order_ids ) ), static fn( int $id ): bool => $id > 0 ) );
+		if ( ! $order_ids ) {
+			return array();
+		}
+		return array_map( array( self::class, 'row' ), $wpdb->get_results( 'SELECT * FROM ' . self::table() . ' WHERE order_id IN (' . implode( ',', $order_ids ) . ') ORDER BY id' ) );
 	}
 
 	/**

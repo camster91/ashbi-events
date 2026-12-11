@@ -206,7 +206,7 @@ final class Cart {
 		foreach ( self::lines( $row->id ) as $line ) {
 			$all[ $line['type'] ] = ( $all[ $line['type'] ] ?? 0 ) + $line['qty'];
 		}
-		$wrong = self::problem( $row, $all );
+		$wrong = Seats::problem( $row, $all, self::mine() );
 		if ( $wrong ) {
 			return self::again( $row, $typed, $wrong );
 		}
@@ -233,52 +233,6 @@ final class Cart {
 			}
 		}
 		return array( 'redirect' => wc_get_cart_url() );
-	}
-
-	/**
-	 * What's wrong with buying these tickets for a date in one order, counting again. Null when nothing is.
-	 *
-	 * @param object             $row  Date.
-	 * @param array<string,int> $want Ticket type id => how many.
-	 */
-	private static function problem( object $row, array $want ): ?\WP_Error {
-		$total = array_sum( $want );
-		if ( $total > Booking::MOST ) {
-			/* translators: %d: the most tickets, such as 10. */
-			return new \WP_Error( 'most', sprintf( __( 'You can buy up to %d tickets for each date.', 'ashbi-events' ), Booking::MOST ) );
-		}
-		$when  = Details::when( $row );
-		$types = Types::get( $row->event_id );
-		$sold  = Places::sold( $row, true );
-		foreach ( $want as $id => $count ) {
-			$type = $types[ $id ] ?? null;
-			if ( ! $type || ! $type['limit'] ) {
-				continue;
-			}
-			$room = max( 0, $type['limit'] - ( $sold[ $id ] ?? 0 ) );
-			if ( $count > $room ) {
-				return new \WP_Error(
-					'type',
-					$room
-						/* translators: 1: how many. 2: a ticket type, such as Child. 3: a date, such as "Fri, Mar 5, 7:00 pm – 9:00 pm". */
-						? sprintf( _n( 'Only %1$d %2$s ticket is left for %3$s. Change how many, then try again.', 'Only %1$d %2$s tickets are left for %3$s. Change how many, then try again.', $room, 'ashbi-events' ), $room, $type['name'], $when )
-						/* translators: 1: a ticket type, such as Child. 2: a date, such as "Fri, Mar 5, 7:00 pm – 9:00 pm". */
-						: sprintf( __( 'There are no %1$s tickets left for %2$s. Pick another ticket.', 'ashbi-events' ), $type['name'], $when )
-				);
-			}
-		}
-		$left = Places::left( $row, true );
-		if ( null !== $left && $total > $left ) {
-			return new \WP_Error(
-				'full',
-				$left
-					/* translators: 1: how many places. 2: a date, such as "Fri, Mar 5, 7:00 pm – 9:00 pm". */
-					? sprintf( _n( 'Only %1$d spot left for %2$s. Change how many, then try again.', 'Only %1$d spots left for %2$s. Change how many, then try again.', $left, 'ashbi-events' ), $left, $when )
-					: __( 'Someone just took the last spot.', 'ashbi-events' ),
-				$left
-			);
-		}
-		return null;
 	}
 
 	/**
@@ -311,7 +265,7 @@ final class Cart {
 			self::say( self::closed() . ' ' . __( 'Those tickets were taken out of your cart.', 'ashbi-events' ) );
 		}
 		foreach ( $want as $date_id => $types ) {
-			$wrong = self::problem( $rows[ $date_id ], $types );
+			$wrong = Seats::problem( $rows[ $date_id ], $types, self::mine() );
 			if ( $wrong ) {
 				$message = $wrong->get_error_message();
 				if ( 'full' === $wrong->get_error_code() && 0 === $wrong->get_error_data() ) {
@@ -354,8 +308,8 @@ final class Cart {
 			return;
 		}
 		$which = Products::which( (int) ( $values['product_id'] ?? 0 ) );
-		$item->add_meta_data( '_ashbev_date', (string) $row->id, true );
-		$item->add_meta_data( '_ashbev_type', (string) ( $which['type'] ?? '' ), true );
+		$item->add_meta_data( Orders::DATE, (string) $row->id, true );
+		$item->add_meta_data( Orders::TYPE, (string) ( $which['type'] ?? '' ), true );
 		$item->add_meta_data( __( 'Date', 'ashbi-events' ), Details::starts( $row ), true );
 	}
 
@@ -388,6 +342,20 @@ final class Cart {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The orders this visit has placed and is waiting to be paid for, from either checkout. The seats they hold are the
+	 * buyer's own, so they don't count against the cart.
+	 *
+	 * @return int[]
+	 */
+	private static function mine(): array {
+		$session = WC()->session;
+		if ( ! $session ) {
+			return array();
+		}
+		return array_values( array_filter( array( absint( $session->get( 'order_awaiting_payment' ) ), absint( $session->get( 'store_api_draft_order' ) ) ) ) );
 	}
 
 	/**
