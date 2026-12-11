@@ -83,7 +83,7 @@ ok( ! Places::is_open( $row ), 'sign-ups stay RSVP only' );
 $rsvp = rsvp( 5 );
 same( array( true, false, false ), array( Places::counted( $rsvp->event_id ), Places::sells( $rsvp->event_id ), Places::on_sale( $rsvp ) ) );
 
-// Ids survive re-saves: from the form's hidden ids, or by name, or by place.
+// Ids survive re-saves: from the form's hidden ids, or by name when no row sends one. Never by place.
 $ids = array_column( $types, 'id' );
 same( $id, Fields::save( $id, $gala + array( 'tickets' => $two ) ) );
 same( $ids, array_keys( Types::get( $id ) ), 'saved again' );
@@ -91,9 +91,19 @@ Fields::save( $id, $gala + array( 'tickets' => array( array( 'id' => $ids[1] ) +
 same( array( $ids[1], $ids[0] ), array_keys( Types::get( $id ) ), 'moved, by id' );
 Fields::save( $id, $gala + array( 'tickets' => $two ) );
 same( $ids, array_keys( Types::get( $id ) ), 'by name' );
-Fields::save( $id, $gala + array( 'tickets' => array( array( 'name' => 'Adults' ) + $two[0], $two[1] ) ) );
-same( $ids, array_keys( Types::get( $id ) ), 'renamed, by place' );
+Fields::save( $id, $gala + array( 'tickets' => array( array( 'id' => $ids[0], 'name' => 'Adults' ) + $two[0], array( 'id' => $ids[1] ) + $two[1] ) ) );
+same( $ids, array_keys( Types::get( $id ) ), 'renamed, by id' );
 same( 'Adults', Types::get( $id )[ $ids[0] ]['name'] );
+Fields::save( $id, $gala + array( 'tickets' => array( array( 'id' => $ids[1] ) + $two[1], $two[0] ) ) );
+$now = Types::get( $id );
+same( array( 'Child', 'Adult' ), array_column( $now, 'name' ) );
+ok( ! isset( $now[ $ids[0] ] ), 'once rows send their ids, one left out is removed: a row without one is new, whatever its name' );
+$was = array_keys( $now )[1];
+Fields::save( $id, $gala + array( 'tickets' => array( $two[1], array( 'name' => 'Senior' ) + $two[0] ) ) );
+$now = Types::get( $id );
+same( array( 'Child', 'Senior' ), array_column( $now, 'name' ) );
+same( $ids[1], array_keys( $now )[0], 'by name, when no row sends an id' );
+ok( ! isset( $now[ $was ] ), 'never by place: Senior is new, not Adult renamed' );
 Fields::save( $id, $gala + array( 'tickets' => array( array( 'id' => 'abcdef12' ) + $two[0], $two[1] ) ) );
 ok( ! isset( Types::get( $id )['abcdef12'] ), 'an id it never gave out is not taken' );
 Fields::save( $id, $gala + array( 'tickets' => $two ) );
@@ -109,6 +119,14 @@ same( 'People have bought Child tickets for upcoming dates, so it can\'t be remo
 same( $ids, array_keys( Types::get( $id ) ) );
 $less = Fields::save( $id, $gala + array( 'tickets' => array( $two[0], array( 'id' => $ids[1], 'remove' => '1' ) + $two[1] ) ) );
 same( 'tickets', is_wp_error( $less ) ? $less->get_error_code() : '', 'nor removed by its tick' );
+// Removed, or cleared, with a new type added in the same save: the new one doesn't take its id.
+$senior = array( 'name' => 'Senior', 'price' => '7', 'limit' => '' );
+foreach ( array( 'ticked' => array( 'id' => $ids[1], 'remove' => '1' ) + $two[1], 'cleared' => array( 'id' => $ids[1], 'name' => '', 'price' => '', 'limit' => '' ) ) as $how => $gone ) {
+	$less = Fields::save( $id, $gala + array( 'tickets' => array( array( 'id' => $ids[0] ) + $two[0], $gone, $senior ) ) );
+	same( 'People have bought Child tickets for upcoming dates, so it can\'t be removed.', is_wp_error( $less ) ? $less->get_error_message( 'tickets' ) : '', "$how, with a new type after it: still refused" );
+	same( array( 'Adult', 'Child' ), array_column( Types::get( $id ), 'name' ), "$how: nothing re-labelled" );
+	same( '0', Types::get( $id )[ $ids[1] ]['price'] );
+}
 $join = Fields::save( $id, array( 'join' => 'rsvp' ) + $gala );
 same( 'People have already signed up, so this can\'t change. Cancel the upcoming dates first.', is_wp_error( $join ) ? $join->get_error_message( 'join' ) : '', 'join can\'t change once tickets are sold' );
 same( 'tickets', Fields::get( $id )['join'] );
@@ -184,6 +202,17 @@ same( 'private', wc_get_product( Products::of( $id, $ids[0] ) )->get_status(), '
 Fields::save( $id, $gala + array( 'tickets' => $two ) );
 same( 'publish', wc_get_product( Products::of( $id, $ids[0] ) )->get_status(), 'back' );
 
+// Removed, with a new type added in the same save: the removed one's product isn't renamed or repriced.
+$swap  = Fields::save( 0, $gala + array( 'tickets' => $two ), 'publish' );
+$was   = array_keys( Types::get( $swap ) );
+$child = Products::of( $swap, $was[1] );
+Fields::save( $swap, $gala + array( 'tickets' => array( array( 'id' => $was[0] ) + $two[0], array( 'id' => $was[1], 'remove' => '1' ) + $two[1], array( 'name' => 'Senior', 'price' => '7', 'limit' => '' ) ) ) );
+same( array( 'Adult', 'Senior' ), array_column( Types::get( $swap ), 'name' ) );
+ok( ! isset( Types::get( $swap )[ $was[1] ] ), 'Senior has an id of its own' );
+$product = wc_get_product( $child );
+same( array( 'Gala: Child', '0', 'private' ), array( $product->get_name(), $product->get_regular_price(), $product->get_status() ), 'Child\'s product is as it was, and private' );
+ok( ! in_array( Products::of( $swap, array_keys( Types::get( $swap ) )[1] ), array( 0, $child ), true ), 'Senior has a product of its own' );
+
 // Bought only from the event's page: not with ?add-to-cart= or the Store API.
 $choose = 'Choose a date on the event\'s page to buy tickets.';
 wc_load_cart();
@@ -207,6 +236,59 @@ $_REQUEST['add-to-cart'] = (string) $theirs->get_id();
 WC_Form_Handler::add_to_cart_action();
 unset( $_REQUEST['add-to-cart'] );
 same( 1, count( WC()->cart->get_cart() ), 'other products still add' );
+WC()->cart->empty_cart();
+
+// WooCommerce refusing a product doesn't lose a new event or make a second one: the form goes to the event's own
+// screen and says so there, and saving again saves the same event.
+$refuse = static fn( $maybe, $data ) => 'product' === ( $data['post_type'] ?? '' ) ? true : $maybe;
+$go     = static function ( $to ) {
+	throw new RuntimeException( (string) $to );
+};
+add_filter( 'wp_redirect', $go, 0 );
+$press = static function ( int $event, array $tickets ): string {
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	$_GET                      = array( 'page' => EventForm::PAGE ) + ( $event ? array( 'event' => (string) $event ) : array() );
+	$_POST                     = array(
+		'_wpnonce' => wp_create_nonce( 'ashbev_event_' . $event ),
+		'save'     => 'publish',
+		'ashbev'   => array( 'name' => 'Quiz', 'start_date' => '2027-04-01', 'start_time' => '19:00', 'join' => 'tickets', 'capacity' => '', 'tickets' => $tickets ),
+	);
+	$_REQUEST = $_POST;
+	foreach ( array( 'wrong', 'asks' ) as $kept ) {
+		( new ReflectionProperty( EventForm::class, $kept ) )->setValue( null, array() );
+	}
+	( new ReflectionProperty( EventForm::class, 'typed' ) )->setValue( null, null );
+	try {
+		EventForm::load();
+	} catch ( RuntimeException $e ) {
+		return $e->getMessage();
+	}
+	ob_start();
+	EventForm::screen();
+	return 'not sent on: ' . wp_strip_all_tags( (string) ob_get_clean() );
+};
+$quizzes = static fn(): array => get_posts( array( 'post_type' => Ashbi\Events\Event\Type::POST, 'title' => 'Quiz', 'post_status' => 'any', 'fields' => 'ids' ) );
+$problem = esc_html( 'Your tickets couldn\'t be set up in WooCommerce. Save again to try once more.' );
+add_filter( 'wp_insert_post_empty_content', $refuse, 10, 2 );
+$to = $press( 0, $two );
+remove_filter( 'wp_insert_post_empty_content', $refuse, 10 );
+same( 1, count( $quizzes() ), 'the event is saved' );
+$quiz = (int) ( $quizzes()[0] ?? 0 );
+has( 'page=' . EventForm::PAGE . '&event=' . $quiz . '&', $to, 'and the form goes to its own screen' );
+same( array( 'publish', 2 ), array( get_post_status( $quiz ), count( Types::get( $quiz ) ) ) );
+same( 0, Products::of( $quiz, (string) array_key_first( Types::get( $quiz ) ) ), 'no product yet' );
+has( $problem, form_for( $quiz ), 'the problem shows there' );
+lacks( $problem, form_for( $id ), 'and only there' );
+$was = array_keys( Types::get( $quiz ) );
+$to  = $press( $quiz, array( array( 'id' => $was[0] ) + $two[0], array( 'id' => $was[1] ) + $two[1] ) );
+has( 'ashbev_said=published', $to, 'saved again' );
+same( array( $quiz ), $quizzes(), 'the same event, not a second one' );
+same( $was, array_keys( Types::get( $quiz ) ) );
+ok( Products::of( $quiz, $was[0] ) > 0 && Products::of( $quiz, $was[1] ) > 0, 'products made this time' );
+lacks( $problem, form_for( $quiz ), 'and the problem has gone' );
+remove_filter( 'wp_redirect', $go, 0 );
+$_POST = $_REQUEST = $_GET = array();
+unset( $_SERVER['REQUEST_METHOD'] );
 
 fresh();
 done();
