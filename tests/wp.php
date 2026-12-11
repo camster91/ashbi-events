@@ -114,3 +114,30 @@ function rsvp( int $capacity, array $meta = array() ): object {
 function book( object $row, string $email, int $seats = 1 ): object {
 	return Ashbi\Events\Guests\Booking::request( $row->id, array( 'name' => 'Sam', 'email' => $email, 'seats' => $seats ) );
 }
+
+/**
+ * A published one-off event selling tickets, two days from now, saved as the form saves it. Adult $10 and Child $5
+ * unless other types are given (rows as the form sends them). Returns its date.
+ */
+function tickets( int $capacity, array $types = array() ): object {
+	$day   = gmdate( 'Y-m-d', Ashbi\Events\Dates\Sync::now() + 2 * DAY_IN_SECONDS );
+	$types = $types ? $types : array(
+		array( 'name' => 'Adult', 'price' => '10', 'limit' => '' ),
+		array( 'name' => 'Child', 'price' => '5', 'limit' => '' ),
+	);
+	$id    = Ashbi\Events\Event\Fields::save( 0, array( 'name' => 'Gala', 'start' => "$day 19:00", 'end' => "$day 21:00", 'join' => 'tickets', 'capacity' => $capacity ? (string) $capacity : '', 'tickets' => $types ), 'publish' );
+	if ( is_wp_error( $id ) ) {
+		throw new RuntimeException( implode( ' ', $id->get_error_messages() ) );
+	}
+	return rows( $id )[0];
+}
+
+/** The id of a date's ticket type, by its name, or '' when there's none. */
+function type_id( object $row, string $name ): string {
+	foreach ( Ashbi\Events\Tickets\Types::get( $row->event_id ) as $id => $type ) {
+		if ( $type['name'] === $name ) {
+			return (string) $id;
+		}
+	}
+	return '';
+}
