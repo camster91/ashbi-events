@@ -308,7 +308,8 @@ final class Queue {
 	}
 
 	/**
-	 * Write a calendar file called event.ics, in a folder of its own.
+	 * Write a calendar file called event.ics, in a folder of its own: ashbev- and 16 random hex digits, so leftovers()
+	 * can tell it's ours.
 	 *
 	 * @param string $ics The file.
 	 * @return string Where, or '' if it couldn't be written.
@@ -326,5 +327,30 @@ final class Queue {
 			return '';
 		}
 		return $path;
+	}
+
+	/**
+	 * Remove calendar files a send left behind when it died part way. Only our own: a folder named as file() names
+	 * them, in the temporary folder, holding nothing but event.ics, and over an hour old, so none is being sent now.
+	 *
+	 * @return int How many went.
+	 */
+	public static function leftovers(): int {
+		$tmp  = trailingslashit( get_temp_dir() );
+		$gone = 0;
+		foreach ( (array) glob( $tmp . 'ashbev-*', GLOB_ONLYDIR ) as $dir ) {
+			$file = $dir . '/event.ics';
+			if ( ! preg_match( '/^ashbev-[0-9a-f]{16}$/', basename( $dir ) ) || is_link( $dir ) || is_link( $file ) ) {
+				continue;
+			}
+			$inside = array_diff( (array) scandir( $dir ), array( '.', '..' ) );
+			if ( array( 'event.ics' ) !== array_values( $inside ) || ! is_file( $file ) || filemtime( $file ) > time() - HOUR_IN_SECONDS ) {
+				continue;
+			}
+			wp_delete_file( $file );
+			@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- our own folder, as send().
+			$gone += file_exists( $dir ) ? 0 : 1;
+		}
+		return $gone;
 	}
 }

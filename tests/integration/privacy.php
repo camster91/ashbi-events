@@ -161,6 +161,50 @@ Install::maybe_upgrade();
 same( 'daily', wp_get_schedule( Privacy::HOOK ) );
 ok( (bool) has_action( Privacy::HOOK ), 'something listens' );
 
+// Calendar files left behind by a send that died: the daily job removes ours, once they're an hour old, and nothing else.
+$tmp    = trailingslashit( get_temp_dir() );
+$leave  = static function ( string $name, int $age, string $file = 'event.ics' ) use ( $tmp ): string {
+	$dir = $tmp . $name;
+	wp_mkdir_p( $dir );
+	file_put_contents( "$dir/$file", 'BEGIN:VCALENDAR' );
+	touch( "$dir/$file", time() - $age );
+	touch( $dir, time() - $age );
+	return $dir;
+};
+$old    = $leave( 'ashbev-' . bin2hex( random_bytes( 8 ) ), 2 * HOUR_IN_SECONDS );
+$young  = $leave( 'ashbev-' . bin2hex( random_bytes( 8 ) ), 10 * MINUTE_IN_SECONDS );
+$theirs = $leave( 'other-' . bin2hex( random_bytes( 8 ) ), 2 * HOUR_IN_SECONDS );
+$like   = $leave( 'ashbev-notours', 2 * HOUR_IN_SECONDS );
+$more   = $leave( 'ashbev-' . bin2hex( random_bytes( 8 ) ), 2 * HOUR_IN_SECONDS, 'notes.txt' );
+Privacy::cron();
+ok( ! file_exists( $old ), 'an old one of ours goes' );
+ok( file_exists( "$young/event.ics" ), 'one being sent now stays' );
+ok( file_exists( "$theirs/event.ics" ), 'someone else\'s stays' );
+ok( file_exists( "$like/event.ics" ), 'only our exact names' );
+ok( file_exists( "$more/notes.txt" ), 'only our own file' );
+foreach ( array( $young, $theirs, $like, $more ) as $dir ) {
+	array_map( 'unlink', glob( "$dir/*" ) );
+	rmdir( $dir );
+}
+// The emails' calendar files are named so they can be found.
+$sent = array();
+add_filter(
+	'pre_wp_mail',
+	static function ( $short, array $atts ) use ( &$sent ) {
+		$sent = array_merge( $sent, (array) $atts['attachments'] );
+		return true;
+	},
+	5,
+	2
+);
+fresh();
+book( rsvp( 10 ), 'ics@x.test' );
+ok( (bool) $sent, 'a calendar file went' );
+foreach ( $sent as $path ) {
+	ok( (bool) preg_match( '~^' . preg_quote( $tmp, '~' ) . 'ashbev-[0-9a-f]{16}/event\.ics$~', $path ), 'ours, by name' );
+	ok( ! file_exists( $path ), 'and gone once sent' );
+}
+
 // The setting.
 $html = Settings::keep();
 foreach ( array( '1', '3', '6', '12', '24', 'keep' ) as $value ) {

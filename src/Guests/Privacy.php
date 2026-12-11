@@ -182,9 +182,10 @@ final class Privacy {
 	}
 
 	/**
-	 * The daily job.
+	 * The daily job. Also clears calendar files a send that died left behind.
 	 */
 	public static function cron(): void {
+		Queue::leftovers();
 		self::tidy();
 	}
 
