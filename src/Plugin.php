@@ -36,6 +36,7 @@ final class Plugin {
 		Display\EventPage::register();
 		Calendar\Feed::register();
 		Abilities::register();
+		Tickets\Shop::register();
 		Install::register();
 		if ( is_admin() ) {
 			Admin\Menu::register();

@@ -11,6 +11,7 @@ namespace Ashbi\Events\Guests;
 
 use Ashbi\Events\Dates\Store as Dates;
 use Ashbi\Events\Dates\Sync;
+use Ashbi\Events\Tickets\Store as Tickets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -20,11 +21,6 @@ defined( 'ABSPATH' ) || exit;
  * One row for each booking. A group that comes together is one booking.
  */
 final class Store {
-
-	/**
-	 * Bookings that take up places. "held" is an order waiting to be paid.
-	 */
-	public const SEATED = "'booked','held'";
 
 	/**
 	 * The table's name.
@@ -55,6 +51,7 @@ final class Store {
 			answer text NULL,
 			token char(32) NOT NULL,
 			place_utc datetime NULL,
+			until_utc datetime NULL,
 			checked_utc datetime NULL,
 			reminded_for varchar(16) NOT NULL DEFAULT '',
 			created_utc datetime NOT NULL,
@@ -149,7 +146,10 @@ final class Store {
 		);
 		$out      = array_fill_keys( $date_ids, $none );
 		if ( $date_ids ) {
-			$rows = $wpdb->get_results( 'SELECT date_id, SUM(IF(status IN (' . self::SEATED . "), seats, 0)) booked, SUM(IF(status = 'waiting', seats, 0)) waiting, COUNT(*) bookings FROM " . self::table() . " WHERE status != 'cancelled' AND date_id IN (" . implode( ',', $date_ids ) . ') GROUP BY date_id' );
+			// Bookings take up places, and so do orders waiting to be paid ("held") until their hold runs out, if it does.
+			// A hold that has run out frees its places by itself, so no job has to.
+			$seated = $wpdb->prepare( "status = 'booked' OR ( status = 'held' AND ( until_utc IS NULL OR until_utc > %s ) )", self::utc() );
+			$rows   = $wpdb->get_results( "SELECT date_id, SUM(IF({$seated}, seats, 0)) booked, SUM(IF(status = 'waiting', seats, 0)) waiting, COUNT(*) bookings FROM " . self::table() . " WHERE status != 'cancelled' AND date_id IN (" . implode( ',', $date_ids ) . ') GROUP BY date_id' );
 			foreach ( $rows as $row ) {
 				$out[ (int) $row->date_id ] = array(
 					'booked'   => (int) $row->booked,
@@ -251,7 +251,7 @@ final class Store {
 	}
 
 	/**
-	 * Remove these bookings for good.
+	 * Remove these bookings for good, with their tickets.
 	 *
 	 * @param int[] $ids Bookings.
 	 */
@@ -262,6 +262,7 @@ final class Store {
 			return 0;
 		}
 		Places::forget();
+		Tickets::remove_for( $ids );
 		return (int) $wpdb->query( 'DELETE FROM ' . self::table() . ' WHERE id IN (' . implode( ',', $ids ) . ')' );
 	}
 
@@ -304,7 +305,7 @@ final class Store {
 	}
 
 	/**
-	 * Remove bookings for good.
+	 * Remove bookings for good, with their tickets.
 	 *
 	 * @param string $column 'id', 'date_id' or 'event_id'.
 	 * @param int    $value  Which.
@@ -315,8 +316,10 @@ final class Store {
 		if ( ! in_array( $column, array( 'id', 'date_id', 'event_id' ), true ) ) {
 			return;
 		}
-		// Their email rows first: if this dies part way, the bookings are still there to find them by.
-		\Ashbi\Events\Mail\Queue::forget( array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::table() . " WHERE {$column} = %d", $value ) ) ) );
+		// Their email rows and tickets first: if this dies part way, the bookings are still there to find them by.
+		$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::table() . " WHERE {$column} = %d", $value ) ) );
+		\Ashbi\Events\Mail\Queue::forget( $ids );
+		Tickets::remove_for( $ids );
 		$wpdb->delete( self::table(), array( $column => $value ) );
 	}
 

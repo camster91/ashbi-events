@@ -12,6 +12,8 @@ update_option( 'woocommerce_task_list_hidden', 'yes' );
 update_option( 'woocommerce_show_marketplace_suggestions', 'no' );
 update_option( 'woocommerce_allow_tracking', 'no' );
 delete_transient( '_wc_activation_redirect' );
+// No mini cart added to the theme's header by itself: its markup isn't ours to check in the browser tests.
+update_option( 'woocommerce_hooked_blocks_version', 'no' );
 
 $gateways = WC()->payment_gateways()->payment_gateways();
 foreach ( array( 'cheque', 'bacs', 'cod' ) as $id ) {

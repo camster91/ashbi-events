@@ -60,6 +60,7 @@ final class Install {
 	public static function drop_with_site( array $tables ): array {
 		$tables[] = Dates\Store::table();
 		$tables[] = Guests\Store::table();
+		$tables[] = Tickets\Store::table();
 		$tables[] = Mail\Queue::table();
 		return $tables;
 	}
@@ -96,6 +97,7 @@ final class Install {
 	private static function set_up(): void {
 		Dates\Store::create_table();
 		Guests\Store::create_table();
+		Tickets\Store::create_table();
 		Mail\Queue::create_table();
 		if ( ! wp_next_scheduled( Dates\Sync::HOOK ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', Dates\Sync::HOOK );
