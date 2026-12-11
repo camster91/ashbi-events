@@ -217,5 +217,28 @@ foreach ( $ids as $id ) {
 	update_post_meta( $id, '_ashbev_join', 'rsvp' );
 }
 ok( $ask() <= $plain + 2, 'no more than two extra questions' );
+
+// A series made a one-off, keeping a date with guests: each date's button leads to its own form.
+fresh();
+wp_set_current_user( 1 );
+at( '2035-01-01 08:00' );
+$weekly = array( 'name' => 'Class', 'start' => '2035-01-02 19:00', 'end' => '2035-01-02 21:00', 'rule' => array( 'freq' => 'weekly', 'days' => array( 2 ), 'count' => 2 ), 'join' => 'rsvp' );
+$id     = Ashbi\Events\Event\Fields::save( 0, $weekly, 'publish' );
+book( rows( $id )[0], 'a@x.test' );
+$kept = rows( $id )[0]->id;
+$one  = array( 'start' => '2035-01-20 19:00', 'end' => '2035-01-20 21:00', 'rule' => array( 'freq' => 'none' ) ) + $weekly;
+same( $id, Ashbi\Events\Event\Fields::save( $id, $one, '', array( $kept => 'keep' ) ) );
+same( array( '2035-01-02 19:00', '2035-01-20 19:00' ), col( $id, 'start_local' ) );
+wp_set_current_user( 0 );
+$joins = array();
+foreach ( rows( $id ) as $row ) {
+	$join = Details::for_date( $row )['join'];
+	has( '#ashbev-rsvp', $join );
+	parse_str( (string) wp_parse_url( $join, PHP_URL_QUERY ), $query );
+	has( 'name="ashbev[date]" value="' . $row->id . '"', visit( $id, $query ), 'the form for ' . $row->start_local );
+	$joins[] = $join;
+}
+same( 2, count( array_unique( $joins ) ), 'two links' );
+at( null );
 fresh();
 done();

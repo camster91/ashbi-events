@@ -28,6 +28,20 @@ final class Store {
 	public const STATUSES = array( 'publish', 'draft', 'pending', 'future', 'private' );
 
 	/**
+	 * How many dates each event has, as far as this visit knows.
+	 *
+	 * @var array<int,int>
+	 */
+	private static array $counted = array();
+
+	/**
+	 * Events of the dates find() gave last, so a list asks how many dates they have once, not once a row.
+	 *
+	 * @var int[]
+	 */
+	private static array $listed = array();
+
+	/**
 	 * The table's name.
 	 */
 	public static function table(): string {
@@ -78,9 +92,30 @@ final class Store {
 		if ( isset( $args['limit'] ) ) {
 			$sql .= $wpdb->prepare( ' LIMIT %d OFFSET %d', max( 0, (int) $args['limit'] ), max( 0, (int) ( $args['offset'] ?? 0 ) ) );
 		}
-		$rows = array_map( array( self::class, 'row' ), $wpdb->get_results( $sql ) );
-		_prime_post_caches( array_values( array_unique( array_column( $rows, 'event_id' ) ) ) );
+		$rows         = array_map( array( self::class, 'row' ), $wpdb->get_results( $sql ) );
+		self::$listed = array_values( array_unique( array_column( $rows, 'event_id' ) ) );
+		_prime_post_caches( self::$listed );
 		return $rows;
+	}
+
+	/**
+	 * How many dates an event has, whenever they are.
+	 *
+	 * @param int $event_id Event.
+	 */
+	public static function how_many( int $event_id ): int {
+		global $wpdb;
+		if ( ! isset( self::$counted[ $event_id ] ) ) {
+			$ids = array_values( array_unique( array_merge( array( $event_id ), array_diff( self::$listed, array_keys( self::$counted ) ) ) ) );
+			foreach ( $ids as $id ) {
+				self::$counted[ $id ] = 0;
+			}
+			$found = $wpdb->get_results( $wpdb->prepare( 'SELECT event_id, COUNT(*) n FROM ' . self::table() . ' WHERE event_id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ') GROUP BY event_id', $ids ) );
+			foreach ( $found as $row ) {
+				self::$counted[ (int) $row->event_id ] = (int) $row->n;
+			}
+		}
+		return self::$counted[ $event_id ];
 	}
 
 	/**
@@ -259,6 +294,7 @@ final class Store {
 	 */
 	public static function add( int $event_id, array $columns ): void {
 		global $wpdb;
+		self::$counted = array();
 		$wpdb->query(
 			$wpdb->prepare(
 				'INSERT IGNORE INTO ' . self::table() . ' (event_id, slot, start_local, end_local, start_utc, end_utc, all_day, updated_utc) VALUES (%d, %s, %s, %s, %s, %s, %d, %s)',
@@ -301,6 +337,7 @@ final class Store {
 	 */
 	public static function delete( int $id ): void {
 		global $wpdb;
+		self::$counted = array();
 		$wpdb->delete( self::table(), array( 'id' => $id ) );
 		\Ashbi\Events\Guests\Store::delete( 'date_id', $id ); // Only cancelled bookings: a date with any others is kept.
 	}
@@ -312,6 +349,7 @@ final class Store {
 	 */
 	public static function delete_event( int $event_id ): void {
 		global $wpdb;
+		self::$counted = array();
 		$wpdb->delete( self::table(), array( 'event_id' => $event_id ) );
 	}
 

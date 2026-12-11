@@ -184,14 +184,14 @@ final class Details {
 	}
 
 	/**
-	 * The address of the event's page, for that date.
+	 * The address of the event's page, for that date. A one-off with a date kept from before has two, so both say which.
 	 *
 	 * @param object $row Date.
 	 */
 	public static function link( object $row ): string {
 		$link = (string) get_permalink( $row->event_id );
 		$when = Fields::schedule( $row->event_id );
-		return $when && $when['rule']->repeats() ? add_query_arg( 'ashbev_date', $row->id, $link ) : $link;
+		return ( $when && $when['rule']->repeats() ) || Store::how_many( $row->event_id ) > 1 ? add_query_arg( 'ashbev_date', $row->id, $link ) : $link;
 	}
 
 	/**
