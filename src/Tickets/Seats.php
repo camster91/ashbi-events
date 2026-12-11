@@ -181,7 +181,12 @@ final class Seats {
 		);
 		$pay  = 'door' === $pay ? 'door' : '';
 		$news = array();
-		$out  = self::under( $events, static fn(): array => self::issuing( $order_id, $want, $items, $who, $pay, $over, $news ) );
+		$out  = self::under(
+			$events,
+			static function () use ( $order_id, $want, $items, $who, $pay, $over, &$news ): array {
+				return self::issuing( $order_id, $want, $items, $who, $pay, $over, $news );
+			}
+		);
 		Places::forget();
 		foreach ( $news as $id ) {
 			$guest = Guests::get( $id );
