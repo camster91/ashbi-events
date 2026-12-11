@@ -146,6 +146,7 @@ has( 'This date is full. Add them anyway?', $html );
 has( 'value="c@x.test"', $html, 'what was typed is kept' );
 has( 'name="over"', $html );
 has( 'Add anyway', $html );
+ok( strpos( $html, '">Add</button>' ) < strpos( $html, 'name="over"' ), 'Enter presses plain Add, not Add anyway' );
 $got = $press( array( '_wpnonce' => $nonce(), 'do' => 'add', 'over' => '1', 'ashbev' => $who( 'Cat Cole', 'c@x.test' ) ), $barn->id );
 has( 'redirect:', $got );
 has( 'ashbev_said=added', $got );

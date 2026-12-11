@@ -52,7 +52,7 @@ final class GuestList {
 			wp_die( esc_html__( 'You can\'t see guests. Ask whoever runs this site.', 'ashbi-events' ), 403 );
 		}
 		$date = self::date_id();
-		$does = isset( $_POST['do'] ) && is_string( $_POST['do'] ) ? sanitize_key( $_POST['do'] ) : '';
+		$does = isset( $_POST['do'] ) && is_string( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
 		if ( 'csv' === $does ) {
 			self::download( $date );
 		}
@@ -363,7 +363,8 @@ final class GuestList {
 			$bad( 'email' ) . $bad( 'again' )
 		);
 		$inner .= sprintf( '<p><label for="ashbev-add-seats">%s</label><select id="ashbev-add-seats" name="ashbev[seats]"%s>%s</select></p>', esc_html__( 'People', 'ashbi-events' ), $bad( 'seats' ), $seats );
-		$inner .= '<p class="ashbev-panel__do">' . ( $full ? '<button class="button button-primary" name="over" value="1">' . esc_html__( 'Add anyway', 'ashbi-events' ) . '</button> ' : '' ) . '<button class="button' . ( $full ? '' : ' button-primary' ) . '">' . esc_html__( 'Add', 'ashbi-events' ) . '</button></p>';
+		// Plain Add comes first: pressing Enter in a field uses the first button, and going over must be pressed for.
+		$inner .= '<p class="ashbev-panel__do"><button class="button' . ( $full ? '' : ' button-primary' ) . '">' . esc_html__( 'Add', 'ashbi-events' ) . '</button>' . ( $full ? ' <button class="button button-primary" name="over" value="1">' . esc_html__( 'Add anyway', 'ashbi-events' ) . '</button>' : '' ) . '</p>';
 		$inner .= '<p class="description">' . esc_html__( 'We\'ll email them their booking, with a link to cancel.', 'ashbi-events' ) . '</p>';
 
 		return sprintf(

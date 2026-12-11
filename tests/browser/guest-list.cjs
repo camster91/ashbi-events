@@ -84,6 +84,24 @@ run( async ( browser ) => {
 	ok( ! ( await page.textContent( '.ashbev-guests' ) ).includes( 'sam@x.test' ), 'removed' );
 	ok( ( await page.textContent( '.ashbev-guests__numbers' ) ).includes( '3 of 3 people, 0 waiting, 0 checked in' ), 'Wanda has the place' );
 
+	// Full: adding asks; pressing Enter never goes over, only the button does.
+	const people = () => php( `global $wpdb; echo $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}ashbev_guests WHERE email = 'pat@x.test' AND status != 'cancelled'" );` );
+	await page.click( '.ashbev-guests__add summary' );
+	await page.fill( '#ashbev-add-name', 'Pat' );
+	await page.fill( '#ashbev-add-email', 'pat@x.test' );
+	await page.press( '#ashbev-add-email', 'Enter' );
+	await page.waitForSelector( '.ashbev-guests__add [role=alert]' );
+	ok( ( await page.textContent( '.ashbev-guests__add [role=alert]' ) ).includes( 'This date is full. Add them anyway?' ), 'asks when full' );
+	await page.fill( '#ashbev-add-name', 'Pat Ng' );
+	await Promise.all( [ page.waitForLoadState( 'load' ), page.press( '#ashbev-add-name', 'Enter' ) ] );
+	await page.waitForSelector( '.ashbev-guests__add [role=alert]' );
+	ok( '0' === people(), 'Enter in the full prompt doesn\'t add them' );
+	ok( ( await page.textContent( '.ashbev-guests__add [role=alert]' ) ).includes( 'Add them anyway?' ), 'asks again' );
+	await page.click( 'button[name=over]' );
+	await page.waitForURL( /ashbev_said=added/ );
+	ok( '1' === people(), 'Add anyway adds them' );
+	php( `global $wpdb; $wpdb->query( "UPDATE {$wpdb->prefix}ashbev_guests SET status = 'cancelled' WHERE email = 'pat@x.test'" );` );
+
 	// The download.
 	const [ file ] = await Promise.all( [ page.waitForEvent( 'download' ), page.click( '.ashbev-guests__download button' ) ] );
 	ok( /\.csv$/.test( file.suggestedFilename() ), 'a CSV file: ' + file.suggestedFilename() );
