@@ -11,6 +11,7 @@ use Ashbi\Events\Tickets;
 use Ashbi\Events\Tickets\Cart;
 use Ashbi\Events\Tickets\Orders;
 use Automattic\WooCommerce\StoreApi\Exceptions\RouteException;
+use Automattic\WooCommerce\Utilities\OrderUtil;
 
 $hold_was = get_option( 'woocommerce_hold_stock_minutes' );
 update_option( 'woocommerce_hold_stock_minutes', '' );
@@ -191,5 +192,128 @@ same( 2, $mine( $next )[0]->seats ?? 0 );
 same( 0, Places::left( $w, true ) );
 WC()->session->set( 'order_awaiting_payment', null );
 WC()->cart->empty_cart();
+
+// The block checkout, for real, through the Store API. Loading the checkout makes a draft order: that holds nothing.
+// Placing it does, at the moment it's placed, before it's paid.
+$address = array(
+	'first_name' => 'Sam',
+	'last_name'  => 'Lee',
+	'company'    => '',
+	'address_1'  => '1 Main St',
+	'address_2'  => '',
+	'city'       => 'San Francisco',
+	'state'      => 'CA',
+	'postcode'   => '94103',
+	'country'    => 'US',
+	'phone'      => '4155550100',
+);
+$body    = array(
+	'billing_address'  => $address + array( 'email' => 'sam@x.test' ),
+	'shipping_address' => $address,
+	'payment_method'   => 'cheque',
+);
+$store   = static function ( string $method, array $sent = array() ): WP_REST_Response {
+	$request = new WP_REST_Request( $method, '/wc/store/v1/checkout' );
+	$request->set_header( 'Nonce', wp_create_nonce( 'wc_store_api' ) );
+	if ( $sent ) {
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( (string) wp_json_encode( $sent ) );
+	}
+	return rest_ensure_response( rest_do_request( $request ) );
+};
+$answer  = static fn( WP_REST_Response $response ): array => array( $response->get_status(), (string) ( $response->get_data()['code'] ?? '' ), (string) ( $response->get_data()['message'] ?? '' ) );
+$seen    = array();
+$look    = static function ( $order ) use ( &$seen ): void {
+	$seen[] = $order instanceof WC_Order ? $order->get_status() : gettype( $order );
+};
+add_action( 'woocommerce_store_api_checkout_order_processed', $look, 1 );
+wc_load_cart();
+wc_clear_notices();
+WC()->cart->empty_cart();
+$s = tickets( 3 );
+Cart::answer( array( 'date' => $s->id, 'qty' => array( type_id( $s, 'Adult' ) => 2 ) ) );
+same( 2, WC()->cart->get_cart_contents_count() );
+$page = $store( 'GET' );
+same( 200, $page->get_status(), 'the checkout loads: ' . implode( ' ', $answer( $page ) ) );
+$draft_id = (int) WC()->session->get( 'store_api_draft_order' );
+same( 'checkout-draft', $draft_id && wc_get_order( $draft_id ) ? wc_get_order( $draft_id )->get_status() : '', 'loading the checkout makes a draft order' );
+same( 3, Places::left( $s, true ), 'a draft order holds nothing' );
+same( array(), $seen );
+$placed = $store( 'POST', $body );
+same( array( 200, '', '' ), $answer( $placed ), 'the block checkout places the order' );
+same( array( 'checkout-draft' ), $seen, 'the order is still a draft when the Store API says it was placed' );
+same( $draft_id, (int) ( $placed->get_data()['order_id'] ?? 0 ) );
+same( 1, Places::left( $s, true ), 'placing it with the block checkout holds its seats' );
+same( 'on-hold', wc_get_order( $draft_id )->get_status() );
+same( array( null ), wp_list_pluck( $mine( wc_get_order( $draft_id ) ), 'until_utc' ), 'a cheque: kept until the owner decides' );
+same( array( 'held', 'held' ), wp_list_pluck( Tickets\Store::for_order( $draft_id ), 'status' ) );
+// Someone else places an order for the last seats a moment before: the block checkout says so, and doesn't take payment.
+$seen = array();
+WC()->cart->empty_cart();
+$f = tickets( 2 );
+Cart::answer( array( 'date' => $f->id, 'qty' => array( type_id( $f, 'Adult' ) => 1 ) ) );
+$rush = static function () use ( $f ): void {
+	buy( $f, array( 'Adult' => 2 ) );
+};
+add_action( 'woocommerce_store_api_checkout_order_processed', $rush, 5 );
+$full = $store( 'POST', $body );
+remove_action( 'woocommerce_store_api_checkout_order_processed', $rush, 5 );
+same( array( 409, 'ashbev_full', $taken ), $answer( $full ), 'the block checkout says why' );
+same( array( 'checkout-draft' ), $seen );
+$late = wc_get_order( (int) WC()->session->get( 'store_api_draft_order' ) );
+same( 'checkout-draft', $late ? $late->get_status() : '', 'not paid' );
+same( array(), $late ? $mine( $late ) : array( 'no order' ) );
+same( 0, Places::left( $f, true ) );
+remove_action( 'woocommerce_store_api_checkout_order_processed', $look, 1 );
+WC()->cart->empty_cart();
+WC()->session->set( 'store_api_draft_order', null );
+wc_clear_notices();
+
+// Every count in one hold uses the same moment: the order's own hold running out partway through makes no room.
+$v     = tickets( 3 );
+$early = buy( $v, array( 'Adult' => 1 ) );
+$bank  = buy( $v, array( 'Adult' => 2 ), 'bacs' );
+$bank->update_status( 'on-hold' );
+$ends = $mine( $early )[0]->until_utc;
+at( gmdate( 'Y-m-d H:i:s', strtotime( $ends . ' UTC' ) - 1 ) );
+$tick = static function ( string $sql ) use ( &$tick, $ends ): string {
+	if ( str_contains( $sql, 'GROUP BY t.date_id, t.type' ) ) {
+		remove_filter( 'query', $tick );
+		at( $ends ); // A second passes between counting tickets and counting seats.
+	}
+	return $sql;
+};
+foreach ( array_keys( $early->get_items() ) as $item_id ) {
+	$early->remove_item( $item_id );
+}
+line( $early, $v, 'Adult', 2 );
+$early->calculate_totals();
+$early->save();
+add_filter( 'query', $tick );
+$said = '';
+try {
+	Orders::placed( $early );
+} catch ( Exception $e ) {
+	$said = $e->getMessage();
+}
+remove_filter( 'query', $tick );
+same( 'Only 1 spot left for ' . Details::when( $v ) . '. Change how many, then try again.', $said, 'one moment for the whole count' );
+at( null );
+
+// Orders kept as posts can be trashed or deleted as posts. With orders in WooCommerce's own tables, the post is only a
+// copy WooCommerce keeps in step, and it going doesn't free a live order's seats.
+$k    = tickets( 2 );
+$copy = buy( $k, array( 'Adult' => 1 ) );
+if ( OrderUtil::custom_orders_table_usage_is_enabled() ) {
+	$type = (string) get_post_type( $copy->get_id() );
+	set_post_type( $copy->get_id(), 'shop_order' ); // As it is when WooCommerce keeps orders in step with posts.
+	do_action( 'wp_trash_post', $copy->get_id() );
+	do_action( 'before_delete_post', $copy->get_id(), get_post( $copy->get_id() ) );
+	set_post_type( $copy->get_id(), $type );
+	same( 1, Places::left( $k, true ), 'the copy going leaves the order\'s seats held' );
+} else {
+	wp_trash_post( $copy->get_id() );
+	same( 2, Places::left( $k, true ), 'trashed as a post' );
+}
 
 update_option( 'woocommerce_hold_stock_minutes', $hold_was );
