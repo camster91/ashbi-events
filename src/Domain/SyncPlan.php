@@ -54,8 +54,8 @@ final class SyncPlan {
 	/**
 	 * Work out the plan.
 	 *
-	 * @param array    $rows    Dates it has: arrays of id, slot ('Y-m-d H:i') edited (by hand) and pinned (the
-	 *                          owner chose to keep it).
+	 * @param array    $rows    Dates it has: arrays of id, slot ('Y-m-d H:i') edited (by hand), pinned (the
+	 *                          owner chose to keep it) and cancelled.
 	 * @param string[] $wanted  Slots it should have.
 	 * @param int[]    $guests  IDs of dates with guests.
 	 * @param bool     $one_off It happens once, so a new day moves its date.
@@ -78,10 +78,11 @@ final class SyncPlan {
 			}
 		}
 
-		// Same day; or, for a one-off, the one date there is. One of several may move there too, but not with guests.
+		// Same day; or, for a one-off, the one date there is. One of several may move there too, but not one with guests
+		// or a cancelled one, which may still list guests.
 		foreach ( $left as $id => $row ) {
 			foreach ( $wanted as $slot ) {
-				if ( ( $one_off && ( 1 === count( $rows ) || ! in_array( $id, $guests, true ) ) ) || substr( $slot, 0, 10 ) === substr( $row['slot'], 0, 10 ) ) {
+				if ( ( $one_off && ( 1 === count( $rows ) || self::free( $row, $guests ) ) ) || substr( $slot, 0, 10 ) === substr( $row['slot'], 0, 10 ) ) {
 					$plan->move[ $id ] = $slot;
 					unset( $wanted[ $slot ], $left[ $id ] );
 					break;
@@ -100,6 +101,16 @@ final class SyncPlan {
 		}
 		$plan->add = array_values( $wanted );
 		return $plan;
+	}
+
+	/**
+	 * May this date, one of several, become a one-off's only date? Not if anyone could be on it.
+	 *
+	 * @param array $row    Date, as make() takes it.
+	 * @param int[] $guests IDs of dates with guests.
+	 */
+	private static function free( array $row, array $guests ): bool {
+		return empty( $row['cancelled'] ) && ! in_array( $row['id'], $guests, true );
 	}
 
 	/**

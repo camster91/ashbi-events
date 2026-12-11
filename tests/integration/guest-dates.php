@@ -81,6 +81,22 @@ same( 'guests', Fields::save( $id, array( 'start' => '2035-03-01 19:00', 'end' =
 [ $id, $ids ] = $make();
 same( 'guests', Fields::save( $id, array( 'start' => '2035-02-01 19:00', 'end' => '2035-02-01 20:00', 'rule' => array( 'freq' => 'none' ) ) + $weekly( 2 ) )->get_error_code() );
 
+// A cancelled date that still lists guests isn't moved to the one-off's day (Review Focus 4).
+fresh();
+at( '2035-01-01 08:00' );
+$id  = Fields::save( 0, $weekly( 2 ), 'publish' );
+$ids = col( $id, 'id' );
+book( Dates::get( $ids[0] ), 'a@x.test' );
+Dates::set_status( $ids[0], 'cancelled' );
+$saved = Fields::save( $id, array( 'start' => '2035-02-01 19:00', 'end' => '2035-02-01 20:00', 'rule' => array( 'freq' => 'none' ) ) + $weekly( 2 ) );
+ok( ! is_wp_error( $saved ), 'saved' );
+$old = Dates::get( $ids[0] );
+same( array( '2035-01-02 19:00', 'cancelled' ), array( $old->start_local, $old->status ), 'left where it was' );
+same( 1, count( Store::for_date( $ids[0] ) ), 'its guest with it' );
+$new = array_values( array_filter( rows( $id ), static fn( $r ) => '2035-02-01 19:00' === $r->start_local ) );
+same( 1, count( $new ), 'the one-off has its own date' );
+same( array( 'on', 0 ), array( $new[0]->status ?? '', count( Store::for_date( (int) ( $new[0]->id ?? 0 ) ) ) ), 'on, with nobody moved onto it' );
+
 // A one-off with guests just moves.
 fresh();
 at( '2035-01-01 08:00' );

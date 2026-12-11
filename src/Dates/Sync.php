@@ -236,10 +236,11 @@ final class Sync {
 		$plan = SyncPlan::make(
 			array_map(
 				static fn( object $row ) => array(
-					'id'     => $row->id,
-					'slot'   => $row->slot,
-					'edited' => $row->overrides || 'cancelled' === $row->status,
-					'pinned' => ! empty( $row->overrides['pinned'] ),
+					'id'        => $row->id,
+					'slot'      => $row->slot,
+					'edited'    => $row->overrides || 'cancelled' === $row->status,
+					'pinned'    => ! empty( $row->overrides['pinned'] ),
+					'cancelled' => 'cancelled' === $row->status,
 				),
 				array_values( $open )
 			),

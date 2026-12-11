@@ -62,6 +62,10 @@ same( array( '2027-01-05 19:00' => '2027-11-28 19:00' ), SyncPlan::pair( array( 
 // A series made into a one-off never moves a date with guests by itself. An only date still moves.
 same( array( 1 ), SyncPlan::make( array( row( 1, '2027-01-05 19:00' ), row( 2, '2027-01-12 19:00' ) ), array( '2027-02-01 19:00' ), array( 1 ), true )->conflicts );
 same( array( 1 => '2027-02-01 19:00' ), SyncPlan::make( array( row( 1, '2027-01-05 19:00' ) ), array( '2027-02-01 19:00' ), array( 1 ), true )->move );
+// A cancelled date, with guests or without, never takes the one-off's place: its guests would move without a word.
+$off = array( array( 'cancelled' => true ) + row( 1, '2027-01-05 19:00', true ), row( 2, '2027-01-12 19:00' ) );
+same( array( array( 1 ), array( 2 => '2027-02-01 19:00' ), array(), array(), array() ), plan( $off, array( '2027-02-01 19:00' ), array(), true ), 'cancelled stays where it is' );
+same( array( array( 1 ), array(), array( '2027-02-01 19:00' ), array(), array( 3 ) ), plan( array( $off[0], row( 3, '2027-01-19 19:00' ) ), array( '2027-02-01 19:00' ), array( 3 ), true ), 'cancelled, and a date with guests: neither moves' );
 // A date the owner chose to keep stays, and isn't asked about again.
 same( array( array( 1 ), array(), array( '2027-01-06 19:00' ), array(), array() ), plan( array( pinned( 1, '2027-01-05 19:00' ) ), array( '2027-01-06 19:00' ), array( 1 ) ) );
 same( array( array( 1 ), array(), array( '2027-01-05 20:00' ), array(), array() ), plan( array( pinned( 1, '2027-01-05 19:00' ) ), array( '2027-01-05 20:00' ), array( 1 ), true ) );
