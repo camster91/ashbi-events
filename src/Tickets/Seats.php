@@ -147,6 +147,18 @@ final class Seats {
 	 * @return \WP_Error|null Codes: most, type and full (its data is the places left).
 	 */
 	public static function problem( object $row, array $want, array $orders = array() ): ?\WP_Error {
+		return self::still( static fn(): ?\WP_Error => self::wrong( $row, $want, $orders ) );
+	}
+
+	/**
+	 * Problem's work, at one moment.
+	 *
+	 * @param object            $row    Date.
+	 * @param array<string,int> $want   Ticket type id => how many.
+	 * @param int[]             $orders The buyer's own orders.
+	 * @return \WP_Error|null
+	 */
+	private static function wrong( object $row, array $want, array $orders ): ?\WP_Error {
 		$total = array_sum( $want );
 		if ( $total > Booking::MOST ) {
 			/* translators: %d: the most tickets, such as 10. */
@@ -304,7 +316,7 @@ final class Seats {
 	}
 
 	/**
-	 * Do something while holding each event's lock, taken in id order.
+	 * Do something while holding each event's lock, taken in id order, at one moment once it has them all.
 	 *
 	 * @param int[]    $events Events.
 	 * @param callable $work   What to do.
@@ -315,9 +327,26 @@ final class Seats {
 		$events = array_values( array_unique( array_map( 'intval', $events ) ) );
 		sort( $events );
 		$next = static function ( int $i ) use ( &$next, $events, $work ): mixed {
-			return isset( $events[ $i ] ) ? Sync::locked( $events[ $i ], static fn() => $next( $i + 1 ) ) : $work();
+			return isset( $events[ $i ] ) ? Sync::locked( $events[ $i ], static fn() => $next( $i + 1 ) ) : self::still( $work );
 		};
 		return $next( 0 );
+	}
+
+	/**
+	 * Do something at one moment: while it runs, the time stands still, so a hold can't run out between two counts.
+	 *
+	 * @param callable $work What to do.
+	 * @return mixed What it returns.
+	 */
+	private static function still( callable $work ): mixed {
+		$now  = Sync::now();
+		$stop = static fn(): int => $now;
+		add_filter( 'ashbev_now', $stop, PHP_INT_MAX );
+		try {
+			return $work();
+		} finally {
+			remove_filter( 'ashbev_now', $stop, PHP_INT_MAX );
+		}
 	}
 
 	/**

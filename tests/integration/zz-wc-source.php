@@ -9,19 +9,19 @@ if ( ! shop() ) {
 	return;
 }
 echo 'WooCommerce ' . WC_VERSION . "\n";
-$wc = WP_PLUGIN_DIR . '/woocommerce';
-foreach ( array( 'src/StoreApi/Routes/V1/Checkout.php', 'src/StoreApi/Utilities/CheckoutTrait.php', 'src/StoreApi/Routes/V1/CheckoutOrder.php', 'src/StoreApi/Routes/V1/AbstractCartRoute.php', 'includes/class-wc-form-handler.php' ) as $file ) {
-	$path = "$wc/$file";
-	echo "--- $file\n";
-	if ( ! is_readable( $path ) ) {
-		echo "(none)\n";
-		continue;
-	}
-	foreach ( file( $path ) as $n => $text ) {
-		if ( preg_match( '/order_processed|update_status\(|function get_route_post_response|function get_route_response|function process_payment|requires_nonce|disable_nonce|wc_notice_count|before_pay_action|create_or_update_draft_order\(|validate_cart\(|function load_cart_session|check_cart_items/', $text ) ) {
-			printf( "%5d %s", $n + 1, $text );
+$wc   = WP_PLUGIN_DIR . '/woocommerce/src/StoreApi/Routes/V1/Checkout.php';
+$text = file( $wc );
+$show = static function ( string $pattern, int $after ) use ( $text ): void {
+	foreach ( $text as $n => $line ) {
+		if ( preg_match( $pattern, $line ) ) {
+			echo "---\n";
+			for ( $i = $n; $i < min( count( $text ), $n + $after ); $i++ ) {
+				printf( "%5d %s", $i + 1, $text[ $i ] );
+			}
 		}
 	}
-}
+};
+$show( '/function get_route_response|function get_route_update_response|function create_or_update_draft_order|function get_draft_order/', 40 );
+$show( '/function get_route_post_response/', 30 );
 ok( true, 'printed' );
 done();

@@ -12,6 +12,7 @@ namespace Ashbi\Events\Tickets;
 use Ashbi\Events\Dates\Store as Dates;
 use Ashbi\Events\Dates\Sync;
 use Automattic\WooCommerce\StoreApi\Exceptions\RouteException;
+use Automattic\WooCommerce\Utilities\OrderUtil;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -33,7 +34,7 @@ final class Orders {
 	 */
 	public static function register(): void {
 		add_action( 'woocommerce_checkout_order_processed', array( self::class, 'classic' ), 10, 3 );
-		add_action( 'woocommerce_store_api_checkout_order_processed', array( self::class, 'placed' ) );
+		add_action( 'woocommerce_store_api_checkout_order_processed', array( self::class, 'checkout' ) );
 		add_action( 'woocommerce_before_pay_action', array( self::class, 'pay' ) );
 		add_action( 'woocommerce_order_status_on-hold', array( self::class, 'keep' ) );
 		add_action( 'woocommerce_order_status_failed', array( self::class, 'release' ) );
@@ -88,10 +89,11 @@ final class Orders {
 	 * orders that aren't waiting for payment, hold nothing.
 	 *
 	 * @param mixed $order Order.
+	 * @param bool  $draft The block checkout is placing its draft order now.
 	 * @throws RouteException When there isn't room, or the tickets can't be bought; the checkouts show its message.
 	 */
-	public static function placed( $order ): void {
-		if ( ! $order instanceof \WC_Order || ! $order->has_status( array( 'pending', 'failed' ) ) ) {
+	public static function placed( $order, bool $draft = false ): void {
+		if ( ! $order instanceof \WC_Order || ! $order->has_status( $draft ? array( 'checkout-draft', 'pending', 'failed' ) : array( 'pending', 'failed' ) ) ) {
 			return;
 		}
 		$who  = array(
@@ -103,6 +105,17 @@ final class Orders {
 			// Plain text: both checkouts escape it where they show it.
 			throw new RouteException( 'ashbev_' . $done->get_error_code(), $done->get_error_message(), 409 ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
+	}
+
+	/**
+	 * The block checkout placed an order. It's still the draft order the checkout page made, and becomes "pending" only
+	 * after this, as it's paid; so this is when it's placed. It also runs when "Pay for this order" is paid this way.
+	 *
+	 * @param mixed $order Order.
+	 * @throws RouteException As placed(). The block checkout shows its message.
+	 */
+	public static function checkout( $order ): void {
+		self::placed( $order, true );
 	}
 
 	/**
@@ -173,12 +186,13 @@ final class Orders {
 	}
 
 	/**
-	 * A post is being trashed or deleted: if it's an order kept as a post, let its held seats go.
+	 * A post is being trashed or deleted: if it's an order kept as a post, let its held seats go. When orders are kept in
+	 * WooCommerce's own tables, a post is only a copy kept in step, so it going says nothing about the order.
 	 *
 	 * @param mixed $post_id Post.
 	 */
 	public static function post_gone( $post_id ): void {
-		if ( 'shop_order' === get_post_type( absint( $post_id ) ) ) {
+		if ( ! OrderUtil::custom_orders_table_usage_is_enabled() && 'shop_order' === get_post_type( absint( $post_id ) ) ) {
 			self::release( $post_id );
 		}
 	}
