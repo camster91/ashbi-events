@@ -56,6 +56,60 @@ same( 'cancelled', Dates::get( $ids[1] )->status );
 same( 1, count( Store::for_date( $ids[1] ) ), 'still listed' );
 same( $id, Fields::save( $id, $weekly( 4 ), '', array( $ids[0] => 'move' ) ), 'the cancelled one isn\'t asked about' );
 
+// A move is to the day the owner was shown. If the rule changed since, it asks again.
+[ $id, $ids ] = $make();
+$shown        = array_column( Fields::save( $id, $weekly( 3 ) )->get_error_data(), 'to', 'id' );
+same( '2035-01-03 19:00', $shown[ $ids[0] ] );
+$asked = Fields::save( $id, $weekly( 4 ), '', array( $ids[0] => 'move@' . $shown[ $ids[0] ], $ids[1] => 'move@' . $shown[ $ids[1] ] ) );
+same( 'guests', is_wp_error( $asked ) ? $asked->get_error_code() : '', 'Thursdays now, not the Wednesdays shown' );
+same( '2035-01-02 19:00', Dates::get( $ids[0] )->start_local, 'not moved' );
+$shown = array_column( $asked->get_error_data(), 'to', 'id' );
+same( '2035-01-04 19:00', $shown[ $ids[0] ] );
+same( $id, Fields::save( $id, $weekly( 4 ), '', array( $ids[0] => 'move@' . $shown[ $ids[0] ], $ids[1] => 'keep' ) ) );
+same( '2035-01-04 19:00', Dates::get( $ids[0] )->start_local, 'moved to the day shown' );
+
+// The same, as the form sends it.
+[ $id, $ids ] = $make();
+add_filter(
+	'wp_redirect',
+	static function ( $to ) {
+		throw new RuntimeException( (string) $to );
+	},
+	0
+);
+$post = static function ( int $day, array $guests = array(), array $to = array() ) use ( $id ): string {
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	$_GET                      = array( 'page' => Ashbi\Events\Admin\EventForm::PAGE, 'event' => (string) $id );
+	$_POST                     = array(
+		'_wpnonce' => wp_create_nonce( 'ashbev_event_' . $id ),
+		'save'     => 'publish',
+		'ashbev'   => array( 'name' => 'Class', 'start_date' => '2035-01-01', 'start_time' => '19:00', 'end_time' => '22:00', 'join' => 'rsvp', 'repeat' => array( 'freq' => 'weekly', 'interval' => '1', 'days' => array( (string) $day ), 'ends' => 'after', 'count' => '4' ), 'guests' => $guests, 'guests_to' => $to ),
+	);
+	$_REQUEST = $_POST;
+	foreach ( array( 'wrong', 'asks', 'typed' ) as $kept ) { // What one press left behind; each is a new visit.
+		( new ReflectionProperty( Ashbi\Events\Admin\EventForm::class, $kept ) )->setValue( null, array() );
+	}
+	try {
+		Ashbi\Events\Admin\EventForm::load();
+	} catch ( RuntimeException $e ) {
+		return $e->getMessage();
+	}
+	ob_start();
+	Ashbi\Events\Admin\EventForm::screen();
+	return ob_get_clean();
+};
+$html = $post( 3 );
+has( 'Move guests to', $html, 'asked' );
+has( 'name="ashbev[guests_to][' . $ids[0] . ']" value="2035-01-03 19:00"', $html, 'the day shown goes with the choice' );
+// Changed to Thursdays on the same form, with "Move" still picked.
+$html = $post( 4, array( $ids[0] => 'move', $ids[1] => 'keep' ), array( $ids[0] => '2035-01-03 19:00', $ids[1] => '2035-01-10 19:00' ) );
+has( 'name="ashbev[guests_to][' . $ids[0] . ']" value="2035-01-04 19:00"', $html, 'asked again, with the new day' );
+same( '2035-01-02 19:00', Dates::get( $ids[0] )->start_local, 'not moved to a day nobody was shown' );
+has( 'ashbev_said=published', $post( 4, array( $ids[0] => 'move', $ids[1] => 'keep' ), array( $ids[0] => '2035-01-04 19:00', $ids[1] => '' ) ) );
+same( '2035-01-04 19:00', Dates::get( $ids[0] )->start_local, 'moved to the day shown' );
+$_POST = $_REQUEST = $_GET = array();
+unset( $_SERVER['REQUEST_METHOD'] );
+
 // Keep, and it isn't asked about again.
 [ $id, $ids ] = $make();
 same( $id, Fields::save( $id, $weekly( 3 ), '', array( $ids[0] => 'keep', $ids[1] => 'keep' ) ) );

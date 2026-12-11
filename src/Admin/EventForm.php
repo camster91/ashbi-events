@@ -191,6 +191,13 @@ final class EventForm {
 
 		$status = isset( $_POST['save'] ) && 'publish' === $_POST['save'] && current_user_can( 'publish_ashbev_events' ) ? 'publish' : 'draft'; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in load().
 		$picked = array_filter( (array) ( $raw['guests'] ?? array() ), 'is_string' );
+		$shown  = (array) ( $raw['guests_to'] ?? array() );
+		foreach ( $picked as $date => $choice ) {
+			if ( 'move' === $choice ) {
+				// Moving is to the day the owner saw. If the change now pairs it with another, they're asked again.
+				$picked[ $date ] = 'move@' . ( is_string( $shown[ $date ] ?? null ) ? $shown[ $date ] : '' );
+			}
+		}
 		$saved  = self::$wrong ? new \WP_Error() : Ask::watch( $id, static fn() => Fields::save( $id, $sent, $status, $picked ) );
 		if ( is_wp_error( $saved ) ) {
 			foreach ( $saved->get_error_codes() as $code ) {
@@ -754,6 +761,7 @@ final class EventForm {
 			$on                = is_string( $on ) && isset( $options[ $on ] ) ? $on : (string) array_key_first( $options );
 			/* translators: %d: how many sign-ups. */
 			printf( '<fieldset><legend>%s <span>%s</span></legend>', esc_html( $ask['when'] ), esc_html( sprintf( _n( '%d sign-up', '%d sign-ups', $ask['guests'], 'ashbi-events' ), $ask['guests'] ) ) );
+			printf( '<input type="hidden" name="ashbev[guests_to][%d]" value="%s">', absint( $ask['id'] ), esc_attr( $ask['to'] ) );
 			foreach ( $options as $value => $label ) {
 				printf( '<label><input type="radio" name="ashbev[guests][%d]" value="%s"%s> %s</label>', absint( $ask['id'] ), esc_attr( $value ), checked( $on, $value, false ), esc_html( $label ) );
 			}

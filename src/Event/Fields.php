@@ -194,7 +194,8 @@ final class Fields {
 	 * @param int    $event_id Event, or 0 for a new one.
 	 * @param array  $raw      As check().
 	 * @param string $status   'publish', 'draft', or '' to leave it (new events are drafts).
-	 * @param array  $choices  What to do with dates that have guests, as Sync::apply().
+	 * @param array  $choices  What to do with dates that have guests, as Sync::apply(). 'move@' and a slot moves only if
+	 *                         that's still where it would move to.
 	 * @return int|\WP_Error The event. The error 'guests' means there are more dates to choose for: its data is Sync::questions().
 	 */
 	public static function save( int $event_id, array $raw, string $status = '', array $choices = array() ): int|\WP_Error {
@@ -232,7 +233,7 @@ final class Fields {
 			if ( isset( $new['photo'] ) ) {
 				$new['photo'] ? set_post_thumbnail( $id, $new['photo'] ) : delete_post_thumbnail( $id );
 			}
-			Sync::apply( $id, $choices );
+			Sync::apply( $id, array_map( static fn( $choice ) => is_string( $choice ) && str_starts_with( $choice, 'move@' ) ? 'move' : $choice, $choices ) );
 			return null;
 		};
 
@@ -275,7 +276,12 @@ final class Fields {
 		$asks = $when ? Sync::questions( $id, $when ) : array();
 		foreach ( $asks as $ask ) {
 			$choice = $choices[ $ask['id'] ] ?? '';
-			if ( ! in_array( $choice, array( 'move', 'keep', 'cancel' ), true ) || ( 'move' === $choice && '' === $ask['to'] ) ) {
+			$to     = $ask['to'];
+			if ( is_string( $choice ) && str_starts_with( $choice, 'move@' ) ) {
+				$to     = substr( $choice, 5 ) === $ask['to'] ? $to : ''; // Not the day they were shown: ask again.
+				$choice = 'move';
+			}
+			if ( ! in_array( $choice, array( 'move', 'keep', 'cancel' ), true ) || ( 'move' === $choice && '' === $to ) ) {
 				return new \WP_Error( 'guests', __( 'People have signed up for dates this changes. Choose what to do with each one, then save again.', 'ashbi-events' ), $asks );
 			}
 		}
