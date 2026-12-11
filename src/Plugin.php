@@ -26,6 +26,7 @@ final class Plugin {
 		Guests\Booking::register();
 		Guests\SignUp::register();
 		Guests\BookingPage::register();
+		Tickets\TicketPage::register(); // Without WooCommerce too, so sold tickets still check in.
 		Guests\Privacy::register();
 		Mail\Queue::register();
 		Mail\Reminders::register();
