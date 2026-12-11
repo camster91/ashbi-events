@@ -292,6 +292,7 @@ final class Store {
 	public static function delete( int $id ): void {
 		global $wpdb;
 		$wpdb->delete( self::table(), array( 'id' => $id ) );
+		\Ashbi\Events\Guests\Store::delete( 'date_id', $id ); // Only cancelled bookings: a date with any others is kept.
 	}
 
 	/**

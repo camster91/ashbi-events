@@ -41,12 +41,13 @@ final class Install {
 	}
 
 	/**
-	 * When a network deletes a site, our table goes too.
+	 * When a network deletes a site, our tables go too.
 	 *
 	 * @param string[] $tables Tables.
 	 */
 	public static function drop_with_site( array $tables ): array {
 		$tables[] = Dates\Store::table();
+		$tables[] = Guests\Store::table();
 		return $tables;
 	}
 
@@ -67,6 +68,7 @@ final class Install {
 	 */
 	private static function set_up(): void {
 		Dates\Store::create_table();
+		Guests\Store::create_table();
 		if ( ! wp_next_scheduled( Dates\Sync::HOOK ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', Dates\Sync::HOOK );
 		}

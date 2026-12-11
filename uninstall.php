@@ -39,6 +39,7 @@ $ashbev_clean_up = static function (): void {
 	}
 
 	\Ashbi\Events\Event\Access::remove();
+	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Guests\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Dates\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 
 	foreach ( array( 'ashbev_', '_ashbev_' ) as $ashbev_start ) {

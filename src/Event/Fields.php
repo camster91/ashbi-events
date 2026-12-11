@@ -24,7 +24,12 @@ final class Fields {
 	/**
 	 * Details kept as plain text, as they are.
 	 */
-	private const TEXT = array( 'place', 'address', 'join_label' );
+	private const TEXT = array( 'question', 'place', 'address', 'join_label' );
+
+	/**
+	 * How people join.
+	 */
+	public const JOIN = array( 'none', 'link', 'rsvp' );
 
 	/**
 	 * Everything about an event.
@@ -50,7 +55,9 @@ final class Fields {
 			'description' => $post ? $post->post_content : '',
 			'summary'     => $post ? $post->post_excerpt : '',
 			'category'    => is_array( $ids ) ? array_map( 'intval', $ids ) : array(),
-			'join'        => 'link' === $meta( 'join' ) ? 'link' : 'none',
+			'join'        => in_array( $meta( 'join' ), self::JOIN, true ) ? $meta( 'join' ) : 'none',
+			'capacity'    => max( 0, (int) $meta( 'capacity' ) ),
+			'question'    => $meta( 'question' ),
 			'join_url'    => $meta( 'join_url' ),
 			'join_label'  => $meta( 'join_label' ),
 		);
