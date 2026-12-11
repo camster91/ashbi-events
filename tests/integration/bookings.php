@@ -10,6 +10,7 @@ use Ashbi\Events\Guests\Booking;
 use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Guests\Store;
 
+global $wpdb;
 fresh();
 $said = array();
 add_action(
@@ -142,6 +143,26 @@ same( array( 'l@x.test' ), array_column( Store::for_date( $row->id, 'LATE' ), 'e
 same( array( 'booked' => 2, 'waiting' => 1, 'bookings' => 2 ), Store::seats( array( $row->id ) )[ $row->id ] );
 same( 2, Store::upcoming( $row->event_id ) );
 same( array( $row->id ), apply_filters( 'ashbev_dates_with_guests', array(), $row->event_id ) );
+
+// A busy database can refuse the lock's first try ("Deadlock found"). It tries again, quietly.
+$failed_once = false;
+$refuse      = static function ( $sql ) use ( &$failed_once ) {
+	if ( ! $failed_once && str_contains( $sql, '_ashbev_mutex_' ) && str_starts_with( $sql, 'INSERT' ) ) {
+		$failed_once = true;
+		return 'INSERT INTO no_such_table_ashbev (x) VALUES (1)';
+	}
+	return $sql;
+};
+add_filter( 'query', $refuse );
+$wpdb->show_errors();
+ob_start();
+$took = Ashbi\Events\Mutex::acquire( 'test-retry', 30, 1000 );
+$said_out = ob_get_clean();
+$wpdb->hide_errors();
+remove_filter( 'query', $refuse );
+Ashbi\Events\Mutex::release( 'test-retry' );
+ok( $failed_once && $took, 'the lock is taken on a second try' );
+same( '', $said_out, 'no database error is printed' );
 
 // The last place, from five processes at once: exactly one gets it. Several times over.
 for ( $round = 0; $round < 3; $round++ ) {

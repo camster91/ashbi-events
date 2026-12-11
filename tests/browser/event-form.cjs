@@ -19,6 +19,8 @@ run( async ( browser ) => {
 	await noSideways( page, 'empty list' );
 	await axe( page, 'empty list', '.ashbev-admin' );
 	await page.tap( 'text=Add your first event' );
+	await page.waitForURL( /page=ashbev-event(&|$)/ );
+	await page.waitForLoadState( 'load' );
 
 	// Choices that don't apply are hidden.
 	ok( ! await page.isVisible( '[name="ashbev[repeat][interval]"]' ), 'weeks hidden at first' );
