@@ -174,7 +174,9 @@ if ( Tickets\Shop::ready() ) {
 		$mails[] = $mail;
 		return true;
 	};
-	$to    = static fn( string $who ) => implode( "\n---\n", array_map( static fn( $m ) => (string) $m['message'], array_filter( $mails, static fn( $m ) => in_array( $who, (array) $m['to'], true ) ) ) );
+	$to    = static function ( string $who ) use ( &$mails ): string {
+		return implode( "\n---\n", array_map( static fn( $m ) => (string) $m['message'], array_filter( $mails, static fn( $m ) => in_array( $who, (array) $m['to'], true ) ) ) );
+	};
 	add_filter( 'pre_wp_mail', $catch, 10, 2 );
 
 	$sold = tickets( 10 );
