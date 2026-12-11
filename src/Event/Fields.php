@@ -280,10 +280,9 @@ final class Fields {
 		$saved = wp_update_post( wp_slash( array( 'ID' => $event_id ) + $post ), true );
 		Booking::refill( $event_id ); // There may be more room.
 		if ( ! is_wp_error( $saved ) && Shop::ready() ) {
-			$stop = Products::sync( $event_id ); // After the lock: WooCommerce runs its own hooks as products save.
-			if ( $stop ) {
-				return $stop;
-			}
+			// After the lock: WooCommerce runs its own hooks as products save. A problem there doesn't undo the save, so
+			// a new event isn't made twice: Products::problem() says so on the event's screen, and saving again retries.
+			Products::sync( $event_id );
 		}
 		return $saved;
 	}

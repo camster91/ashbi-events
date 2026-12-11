@@ -17,6 +17,7 @@ use Ashbi\Events\Guests\Booking;
 use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
+use Ashbi\Events\Tickets\Products;
 use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
@@ -221,20 +222,20 @@ final class EventForm {
 			}
 		}
 
-		wp_safe_redirect(
-			Menu::url(
-				Menu::TOP,
-				'publish' === $status
-					? array(
-						'ashbev_said' => 'published',
-						'ashbev_seen' => $saved,
-					)
-					: array(
-						'tab'         => 'drafts',
-						'ashbev_said' => 'draft',
-					)
+		$said = 'publish' === $status
+			? array(
+				'ashbev_said' => 'published',
+				'ashbev_seen' => $saved,
 			)
-		);
+			: array(
+				'tab'         => 'drafts',
+				'ashbev_said' => 'draft',
+			);
+		if ( Products::problem( $saved ) ) {
+			// Saved, but its tickets aren't set up: back to its own screen, which says so, to save again.
+			$said = array( 'event' => $saved ) + array_diff_key( $said, array( 'tab' => true ) );
+		}
+		wp_safe_redirect( Menu::url( isset( $said['event'] ) ? self::PAGE : Menu::TOP, $said ) );
 		exit;
 	}
 
@@ -393,6 +394,9 @@ final class EventForm {
 			'publish' === get_post_status( $id ) && $id ? sprintf( ' <a class="button" href="%s">%s</a>', esc_url( $row ? Details::link( $row ) : (string) get_permalink( $id ) ), esc_html__( 'See it', 'ashbi-events' ) ) : ''
 		);
 		echo Menu::notice(), Ask::panel(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
+		if ( Products::problem( $id ) ) {
+			printf( '<div class="notice inline notice-warning" role="alert"><p>%s</p></div>', esc_html( Products::problem( $id ) ) );
+		}
 		if ( '' === $scope ) {
 			self::choose( $id, $row );
 		} elseif ( 'one' === $scope ) {

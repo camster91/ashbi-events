@@ -26,6 +26,11 @@ final class Products {
 	public const TYPE  = '_ashbev_type';
 
 	/**
+	 * Event meta, set while its products couldn't be brought up to date.
+	 */
+	private const STUCK = '_ashbev_products_failed';
+
+	/**
 	 * Hook in. Only when WooCommerce is ready (see Shop).
 	 */
 	public static function register(): void {
@@ -36,7 +41,7 @@ final class Products {
 	/**
 	 * Bring an event's products up to date with its ticket types: one published, hidden, virtual product each. Types
 	 * that have gone, or all of them when the event no longer sells tickets, go private. Call it outside the event's
-	 * lock: WooCommerce runs its own hooks as products save.
+	 * lock: WooCommerce runs its own hooks as products save. If it goes wrong, problem() says so until it works.
 	 *
 	 * @param int $event_id Event.
 	 */
@@ -44,6 +49,35 @@ final class Products {
 		if ( ! Shop::ready() ) {
 			return null;
 		}
+		try {
+			$stop = self::bring( $event_id );
+		} catch ( \Exception $e ) {
+			$stop = self::failed();
+		}
+		if ( $stop ) {
+			update_post_meta( $event_id, self::STUCK, '1' );
+		} else {
+			delete_post_meta( $event_id, self::STUCK );
+		}
+		return $stop;
+	}
+
+	/**
+	 * What to tell the owner when an event's products couldn't be brought up to date, or ''.
+	 *
+	 * @param int $event_id Event.
+	 */
+	public static function problem( int $event_id ): string {
+		return $event_id && Shop::ready() && get_post_meta( $event_id, self::STUCK, true ) ? self::failed()->get_error_message() : '';
+	}
+
+	/**
+	 * Sync's work.
+	 *
+	 * @param int $event_id Event.
+	 * @throws \WC_Data_Exception When WooCommerce won't take a value.
+	 */
+	private static function bring( int $event_id ): ?\WP_Error {
 		$event = Fields::get( $event_id );
 		$types = 'tickets' === $event['join'] ? $event['tickets'] : array();
 		$have  = self::all( $event_id );

@@ -108,8 +108,10 @@ final class Types {
 	}
 
 	/**
-	 * Give checked rows their ids: the one the form sent, if the type is still there; then the type of the same name;
-	 * then the one in the same place. Anything else is new and gets an id of its own.
+	 * Give checked rows their ids: the one the form sent, if the type is still there. A row without one is a new type,
+	 * except when no row sent an id the event has (a caller that doesn't send ids): then it's the type of the same name.
+	 * Never by place, so a row added where one was removed or cleared doesn't take that type's id, its sold tickets or
+	 * its product. A type no row claims has been removed.
 	 *
 	 * @param array $rows As check() gives.
 	 * @param array $old  As get() gives, before this change.
@@ -127,21 +129,16 @@ final class Types {
 				$claim( $i, $row['id'] );
 			}
 		}
-		$by_name = array();
-		foreach ( $old as $id => $type ) {
-			$by_name[ strtolower( $type['name'] ) ] ??= $id;
-		}
-		foreach ( $rows as $i => $row ) {
-			$id = $by_name[ strtolower( $row['name'] ) ] ?? '';
-			if ( '' === $ids[ $i ] && '' !== $id && ! isset( $taken[ $id ] ) ) {
-				$claim( $i, $id );
+		if ( ! $taken ) {
+			$by_name = array();
+			foreach ( $old as $id => $type ) {
+				$by_name[ strtolower( $type['name'] ) ] ??= $id;
 			}
-		}
-		$places = array_keys( $old );
-		foreach ( $rows as $i => $row ) {
-			$id = $places[ $i ] ?? '';
-			if ( '' === $ids[ $i ] && '' !== $id && ! isset( $taken[ $id ] ) ) {
-				$claim( $i, $id );
+			foreach ( $rows as $i => $row ) {
+				$id = $by_name[ strtolower( $row['name'] ) ] ?? '';
+				if ( '' !== $id && ! isset( $taken[ $id ] ) ) {
+					$claim( $i, $id );
+				}
 			}
 		}
 		$out = array();

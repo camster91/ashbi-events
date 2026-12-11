@@ -22,6 +22,9 @@ at( '2027-01-01 00:00' );
 function form_for( int $id ): string {
 	$_SERVER['REQUEST_METHOD'] = 'GET';
 	$_GET                      = array( 'page' => EventForm::PAGE ) + ( $id ? array( 'event' => (string) $id ) : array() );
+	foreach ( array( 'wrong' => array(), 'asks' => array(), 'typed' => null ) as $kept => $empty ) { // A new visit.
+		( new ReflectionProperty( EventForm::class, $kept ) )->setValue( null, $empty );
+	}
 	ob_start();
 	EventForm::screen();
 	return ob_get_clean();
@@ -94,9 +97,9 @@ same( $ids, array_keys( Types::get( $id ) ), 'by name' );
 Fields::save( $id, $gala + array( 'tickets' => array( array( 'id' => $ids[0], 'name' => 'Adults' ) + $two[0], array( 'id' => $ids[1] ) + $two[1] ) ) );
 same( $ids, array_keys( Types::get( $id ) ), 'renamed, by id' );
 same( 'Adults', Types::get( $id )[ $ids[0] ]['name'] );
-Fields::save( $id, $gala + array( 'tickets' => array( array( 'id' => $ids[1] ) + $two[1], $two[0] ) ) );
+Fields::save( $id, $gala + array( 'tickets' => array( array( 'id' => $ids[1] ) + $two[1], array( 'name' => 'Adults' ) + $two[0] ) ) );
 $now = Types::get( $id );
-same( array( 'Child', 'Adult' ), array_column( $now, 'name' ) );
+same( array( 'Child', 'Adults' ), array_column( $now, 'name' ) );
 ok( ! isset( $now[ $ids[0] ] ), 'once rows send their ids, one left out is removed: a row without one is new, whatever its name' );
 $was = array_keys( $now )[1];
 Fields::save( $id, $gala + array( 'tickets' => array( $two[1], array( 'name' => 'Senior' ) + $two[0] ) ) );
@@ -254,10 +257,9 @@ $press = static function ( int $event, array $tickets ): string {
 		'ashbev'   => array( 'name' => 'Quiz', 'start_date' => '2027-04-01', 'start_time' => '19:00', 'join' => 'tickets', 'capacity' => '', 'tickets' => $tickets ),
 	);
 	$_REQUEST = $_POST;
-	foreach ( array( 'wrong', 'asks' ) as $kept ) {
-		( new ReflectionProperty( EventForm::class, $kept ) )->setValue( null, array() );
+	foreach ( array( 'wrong' => array(), 'asks' => array(), 'typed' => null ) as $kept => $empty ) {
+		( new ReflectionProperty( EventForm::class, $kept ) )->setValue( null, $empty );
 	}
-	( new ReflectionProperty( EventForm::class, 'typed' ) )->setValue( null, null );
 	try {
 		EventForm::load();
 	} catch ( RuntimeException $e ) {
