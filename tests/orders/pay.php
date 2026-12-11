@@ -31,6 +31,11 @@ $catch    = static function ( $sent, $mail ) use ( &$mails ) {
 // Only ours: WooCommerce sends its own emails as orders are paid.
 $ours = static fn( array $mails ): array => array_values( array_filter( $mails, static fn( $mail ) => str_contains( (string) ( $mail['subject'] ?? '' ), 'no tickets were issued' ) ) );
 
+$heard  = array();
+$listen = static function ( $guest, $kind ) use ( &$heard ): void {
+	$heard[] = array( $guest->id, $kind, $guest->quiet ?? null );
+};
+add_action( 'ashbev_booking', $listen, 10, 2 );
 $row = tickets( 2 );
 $o   = buy( $row, array( 'Adult' => 2 ) );
 $o->payment_complete( 'test-1' );
@@ -40,7 +45,10 @@ ok( null !== $guest->place_utc, 'booked now' );
 same( array( 'valid', 'valid' ), wp_list_pluck( Tickets\Store::for_guest( $guest->id ), 'status' ) );
 same( array( '', '' ), wp_list_pluck( Tickets\Store::for_guest( $guest->id ), 'pay' ) );
 same( 0, $queued( array( $guest->id ) ), 'no "booked" email from us: WooCommerce\'s order email carries the link' );
+same( array( array( $guest->id, 'booked', true ) ), $heard, 'told as booked, quietly' );
 wc_get_order( $o->get_id() )->update_status( 'completed' );
+same( 1, count( $heard ), 'once' );
+remove_action( 'ashbev_booking', $listen, 10 );
 same( 2, count( Tickets\Store::for_order( $o->get_id() ) ), 'issued once' );
 same( array( 'valid', 'valid' ), $statuses( $o ) );
 same( 1, count( Guests\Store::for_orders( array( $o->get_id() ) ) ), 'one booking' );
