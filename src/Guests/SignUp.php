@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Ashbi\Events\Guests;
 
 use Ashbi\Events\Dates\Store as Dates;
+use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Display\Details;
 use Ashbi\Events\Event\Fields;
 
@@ -32,6 +33,11 @@ final class SignUp {
 	 * The most sign-ups from one connection in ten minutes. A whole hall may share one.
 	 */
 	private const LIMIT = 100;
+
+	/**
+	 * How long LIMIT covers, in seconds.
+	 */
+	private const WINDOW = 10 * MINUTE_IN_SECONDS;
 
 	/**
 	 * Nobody types a name and email this fast, in milliseconds.
@@ -186,15 +192,24 @@ final class SignUp {
 		if ( '' !== $text( 'website' ) || ( '' !== $text( 'took' ) && (int) $text( 'took' ) < self::TOO_FAST ) ) {
 			return self::again( $row, $typed, new \WP_Error( 'spam', __( 'That didn\'t go through. Please try again.', 'ashbi-events' ) ) );
 		}
-		$from  = 'ashbev_from_' . substr( wp_hash( $ip ), 0, 20 );
-		$tries = (int) get_transient( $from );
-		if ( $tries >= self::LIMIT ) {
+		$from = 'ashbev_from_' . substr( wp_hash( $ip ), 0, 20 );
+		$made = self::made( $from );
+		if ( $made['count'] >= self::LIMIT ) {
 			return self::again( $row, $typed, new \WP_Error( 'spam', __( 'Lots of sign-ups came from your connection. Wait 10 minutes, then try again.', 'ashbi-events' ) ), 429 );
 		}
-		set_transient( $from, $tries + 1, 10 * MINUTE_IN_SECONDS );
 
 		$guest = Booking::request( $row->id, $typed, '1' === $text( 'wait' ) );
 		if ( ! is_wp_error( $guest ) ) {
+			// Only sign-ups count, and the ten minutes run from the first, so a busy hall isn't held up by typos.
+			$left = max( 1, $made['start'] + self::WINDOW - Sync::now() );
+			set_transient(
+				$from,
+				array(
+					'start' => $made['start'],
+					'count' => $made['count'] + 1,
+				),
+				$left
+			);
 			return array( 'redirect' => BookingPage::url( $guest ) );
 		}
 		switch ( $guest->get_error_code() ) {
@@ -214,6 +229,27 @@ final class SignUp {
 				}
 		}
 		return self::again( $row, $typed, $guest );
+	}
+
+	/**
+	 * How many sign-ups came from one connection in the current ten minutes, and when those ten minutes began.
+	 *
+	 * @param string $from Transient name, from a hash of the address.
+	 * @return array{start:int,count:int}
+	 */
+	private static function made( string $from ): array {
+		$now  = Sync::now();
+		$seen = get_transient( $from );
+		if ( ! is_array( $seen ) || ! isset( $seen['start'], $seen['count'] ) || (int) $seen['start'] + self::WINDOW <= $now || (int) $seen['start'] > $now ) {
+			return array(
+				'start' => $now,
+				'count' => 0,
+			);
+		}
+		return array(
+			'start' => (int) $seen['start'],
+			'count' => (int) $seen['count'],
+		);
 	}
 
 	/**

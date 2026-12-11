@@ -128,6 +128,29 @@ same( 100, $in );
 has( 'Lots of sign-ups came from your connection. Wait 10 minutes, then try again.', $send( $row, array( 'email' => 'h101@x.test' ), '9.9.9.9' )['html'] );
 global $wpdb;
 same( '0', $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE '%9.9.9.9%' OR option_value LIKE '%9.9.9.9%'" ), 'the address isn\'t kept' );
+// Only sign-ups count: typos, "full" and "already signed up" don't use up the hall's allowance.
+for ( $i = 0; $i < 100; $i++ ) {
+	$send( $row, array( 'email' => 'not an email' ), '8.8.8.8' );
+}
+ok( isset( $send( $row, array( 'email' => 'good@x.test' ), '8.8.8.8' )['redirect'] ), 'tries that failed don\'t count' );
+for ( $i = 0; $i < 100; $i++ ) {
+	$send( $row, array( 'email' => 'good@x.test' ), '8.8.8.8' );
+}
+ok( isset( $send( $row, array( 'email' => 'good2@x.test' ), '8.8.8.8' )['redirect'] ), 'already signed up doesn\'t count' );
+// The 10 minutes start at the first sign-up, and don't restart with each one.
+$start = Ashbi\Events\Dates\Sync::now();
+at( gmdate( 'Y-m-d H:i:s', $start ) );
+for ( $i = 0; $i < 60; $i++ ) {
+	$send( $row, array( 'email' => "w$i@x.test" ), '7.7.7.7' );
+}
+at( gmdate( 'Y-m-d H:i:s', $start + 9 * MINUTE_IN_SECONDS ) );
+for ( $i = 60; $i < 100; $i++ ) {
+	$send( $row, array( 'email' => "w$i@x.test" ), '7.7.7.7' );
+}
+has( 'Lots of sign-ups', $send( $row, array( 'email' => 'w100@x.test' ), '7.7.7.7' )['html'] ?? '', 'the 101st in 10 minutes waits' );
+at( gmdate( 'Y-m-d H:i:s', $start + 11 * MINUTE_IN_SECONDS ) );
+ok( isset( $send( $row, array( 'email' => 'w100@x.test' ), '7.7.7.7' )['redirect'] ), 'at minute 11 the first ten minutes are over' );
+at( null );
 
 // Rubbish.
 foreach ( array( array(), array( 'ashbev' => 'x' ), array( 'ashbev' => array( 'date' => array() ) ), array( 'ashbev' => array( 'date' => '99999999' ) ) ) as $rubbish ) {
