@@ -179,7 +179,7 @@ final class BookingPage {
 		if ( $tickets ) {
 			$site = wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
 			/* translators: %s: the site's name. */
-			return $html . '<p class="ashbev-booking__contact">' . esc_html( sprintf( __( 'To cancel, contact %s.', 'ashbi-events' ), '' === $site ? wp_parse_url( home_url(), PHP_URL_HOST ) : $site ) ) . '</p>';
+			return $html . '<p class="ashbev-booking__contact">' . esc_html( sprintf( __( 'To cancel, contact %s.', 'ashbi-events' ), '' === $site ? (string) wp_parse_url( home_url(), PHP_URL_HOST ) : $site ) ) . '</p>';
 		}
 		if ( ! Places::started( $row ) ) {
 			$html .= sprintf(
