@@ -13,6 +13,7 @@ use Ashbi\Events\Dates\Store as Dates;
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Display\Details;
 use Ashbi\Events\Event\Fields;
+use Ashbi\Events\Mutex;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -192,25 +193,19 @@ final class SignUp {
 		if ( '' !== $text( 'website' ) || ( '' !== $text( 'took' ) && (int) $text( 'took' ) < self::TOO_FAST ) ) {
 			return self::again( $row, $typed, new \WP_Error( 'spam', __( 'That didn\'t go through. Please try again.', 'ashbi-events' ) ) );
 		}
+		// Take a place in this connection's count first, so sign-ups at the same moment can't all see room.
 		$from = 'ashbev_from_' . substr( wp_hash( $ip ), 0, 20 );
-		$made = self::made( $from );
-		if ( $made['count'] >= self::LIMIT ) {
+		$took = self::count( $from, 1 );
+		if ( false === $took ) {
 			return self::again( $row, $typed, new \WP_Error( 'spam', __( 'Lots of sign-ups came from your connection. Wait 10 minutes, then try again.', 'ashbi-events' ) ), 429 );
 		}
 
 		$guest = Booking::request( $row->id, $typed, '1' === $text( 'wait' ) );
 		if ( ! is_wp_error( $guest ) ) {
-			// Only sign-ups count, and the ten minutes run from the first, so a busy hall isn't held up by typos.
-			$left = max( 1, $made['start'] + self::WINDOW - Sync::now() );
-			set_transient(
-				$from,
-				array(
-					'start' => $made['start'],
-					'count' => $made['count'] + 1,
-				),
-				$left
-			);
 			return array( 'redirect' => BookingPage::url( $guest ) );
+		}
+		if ( true === $took ) {
+			self::count( $from, -1 ); // Only sign-ups count, so a busy hall isn't held up by typos.
 		}
 		switch ( $guest->get_error_code() ) {
 			case 'again':
@@ -229,6 +224,49 @@ final class SignUp {
 				}
 		}
 		return self::again( $row, $typed, $guest );
+	}
+
+	/**
+	 * Add one sign-up to a connection's count, or take one back. Only one request changes a count at a time. The ten
+	 * minutes run from the first sign-up, and don't restart with each one.
+	 *
+	 * @param string $from Transient name, from a hash of the address.
+	 * @param int    $by   1 to add, -1 to take back.
+	 * @return bool|null True when changed; false when adding would go past LIMIT; null when the count is busy for
+	 *                   longer than a moment, so it's left alone and the sign-up goes ahead rather than be refused.
+	 */
+	private static function count( string $from, int $by ): ?bool {
+		$key = 'count-' . substr( $from, 12 );
+		if ( ! Mutex::acquire( $key, 10, 1000 ) ) {
+			return null;
+		}
+		try {
+			if ( ! wp_using_ext_object_cache() ) {
+				// Read what's in the database now, not what this visit saw before: another may have changed it since.
+				wp_cache_delete( '_transient_' . $from, 'options' );
+				wp_cache_delete( '_transient_timeout_' . $from, 'options' );
+			}
+			$made = self::made( $from );
+			if ( $by > 0 && $made['count'] >= self::LIMIT ) {
+				return false;
+			}
+			$count = max( 0, $made['count'] + $by );
+			if ( 0 === $count ) {
+				delete_transient( $from ); // Nothing counted, so the next sign-up starts the ten minutes.
+				return true;
+			}
+			set_transient(
+				$from,
+				array(
+					'start' => $made['start'],
+					'count' => $count,
+				),
+				max( 1, $made['start'] + self::WINDOW - Sync::now() )
+			);
+			return true;
+		} finally {
+			Mutex::release( $key );
+		}
 	}
 
 	/**

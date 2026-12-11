@@ -151,6 +151,21 @@ has( 'Lots of sign-ups', $send( $row, array( 'email' => 'w100@x.test' ), '7.7.7.
 at( gmdate( 'Y-m-d H:i:s', $start + 11 * MINUTE_IN_SECONDS ) );
 ok( isset( $send( $row, array( 'email' => 'w100@x.test' ), '7.7.7.7' )['redirect'] ), 'at minute 11 the first ten minutes are over' );
 at( null );
+// Sign-ups from one connection at the same moment can't go past the limit: 95 so far, 10 at once, 5 get in.
+$from = 'ashbev_from_' . substr( wp_hash( '6.6.6.6' ), 0, 20 );
+set_transient( $from, array( 'start' => time(), 'count' => 95 ), 10 * MINUTE_IN_SECONDS );
+$big  = rsvp( 0 );
+$when = microtime( true ) + 4; // Everyone loads WordPress first, then all go together.
+$go   = array();
+for ( $i = 0; $i < 10; $i++ ) {
+	$go[] = elsewhere( "while ( microtime( true ) < $when ) { usleep( 1000 ); } \$got = Ashbi\\Events\\Guests\\SignUp::answer( array( 'ashbev' => array( 'date' => '{$big->id}', 'name' => 'S', 'email' => 'race{$i}@x.test', 'seats' => '1' ) ), '6.6.6.6' ); echo isset( \$got['redirect'] ) ? 'in' : 'out';" );
+}
+$got = array_count_values( array_map( static fn( $wait ) => trim( $wait() ), $go ) );
+ksort( $got );
+same( array( 'in' => 5, 'out' => 5 ), $got, 'exactly up to the limit' );
+same( 5, count( Store::for_date( $big->id ) ) );
+wp_cache_delete( '_transient_' . $from, 'options' );
+same( 100, get_transient( $from )['count'] ?? 0, 'counted once each' );
 
 // Rubbish.
 foreach ( array( array(), array( 'ashbev' => 'x' ), array( 'ashbev' => array( 'date' => array() ) ), array( 'ashbev' => array( 'date' => '99999999' ) ) ) as $rubbish ) {
