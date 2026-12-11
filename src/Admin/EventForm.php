@@ -768,7 +768,7 @@ final class EventForm {
 			/* translators: %d: a ticket type's place in the list, such as 2. */
 			printf( '<fieldset class="ashbev-ticket"><legend>%s</legend>', esc_html( sprintf( __( 'Ticket %d', 'ashbi-events' ), $i + 1 ) ) );
 			printf( '<input type="hidden" name="ashbev[tickets][%d][id]" value="%s">', absint( $i ), esc_attr( $value( 'id' ) ) );
-			echo '<div class="ashbev-pair">';
+			echo '<div class="ashbev-ticket__boxes">';
 			self::box( "[tickets][$i][name]", __( 'Name', 'ashbi-events' ), $value( 'name' ), 'text', '', 'autocomplete="off"' );
 			self::box( "[tickets][$i][price]", __( 'Price', 'ashbi-events' ), $value( 'price' ), 'text', __( '0 is free.', 'ashbi-events' ), 'inputmode="decimal"' );
 			self::box( "[tickets][$i][limit]", __( 'Most for each date (optional)', 'ashbi-events' ), $limit, 'text', __( 'Blank means no limit.', 'ashbi-events' ), 'inputmode="numeric"' );

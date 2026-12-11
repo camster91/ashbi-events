@@ -155,6 +155,8 @@ run( async ( browser ) => {
 	await page.keyboard.type( 'Child' );
 	await page.keyboard.press( 'Tab' );
 	await page.keyboard.type( '5' );
+	const wide = await page.evaluate( () => Array.from( document.querySelectorAll( '.ashbev-admin *' ) ).filter( ( e ) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 ).slice( 0, 6 ).map( ( e ) => e.tagName + '.' + e.className + ' ' + Math.round( e.getBoundingClientRect().width ) ).join( ', ' ) );
+	ok( wide === '', 'nothing wider than the phone: ' + wide );
 	await noSideways( page, 'tickets' );
 	await axe( page, 'tickets', { include: [ [ '.ashbev-admin' ] ], exclude: [ [ '.wp-editor-wrap' ] ] } );
 	await shot( page, 'tickets-phone' );

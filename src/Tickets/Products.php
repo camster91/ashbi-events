@@ -165,15 +165,14 @@ final class Products {
 		}
 		$ids = get_posts(
 			array(
-				'post_type'        => 'product',
-				'post_status'      => array( 'publish', 'private', 'draft', 'pending', 'future' ),
-				'numberposts'      => -1,
-				'fields'           => 'ids',
-				'orderby'          => 'ID',
-				'order'            => 'ASC',
-				'suppress_filters' => true,
-				'meta_key'         => self::EVENT, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one event's few products.
-				'meta_value'       => (string) $event_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'post_type'   => 'product',
+				'post_status' => array( 'publish', 'private', 'draft', 'pending', 'future' ),
+				'numberposts' => -1,
+				'fields'      => 'ids',
+				'orderby'     => 'ID',
+				'order'       => 'ASC',
+				'meta_key'    => self::EVENT, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one event's few products.
+				'meta_value'  => (string) $event_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
 			)
 		);
 		$out = array();

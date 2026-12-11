@@ -493,12 +493,18 @@
 	}
 }
 
+/* Ticket types. Nothing here has a max width that a phone would have to fit. */
+.ashbev-section .ashbev-tickets {
+	min-width: 0;
+}
+
 .ashbev-form .ashbev-ticket {
 	border: 1px solid var(--ashbev-line);
 	border-radius: 8px;
 	display: grid;
 	gap: 10px;
 	margin: 0;
+	max-width: 520px;
 	min-width: 0;
 	padding: 0 12px 12px;
 }
@@ -506,6 +512,12 @@
 .ashbev-ticket > legend {
 	font-weight: 600;
 	padding: 0 4px;
+}
+
+.ashbev-ticket__boxes {
+	display: grid;
+	gap: 10px 14px;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 
 .ashbev-tickets > .button {

@@ -88,7 +88,7 @@ same( null, get_post( $id ) );
 same( null, get_post( $bin ) );
 same( '0', $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->term_taxonomy} WHERE taxonomy = 'ashbev_category'" ) );
 same( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->term_relationships} WHERE object_id = %d", $id ) ) );
-same( '0', $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key LIKE '%ashbev%'" ) );
+same( '0', $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key LIKE '%ashbev%' AND p.post_type != 'product'" ) ); // Ticket products stay.
 same( array(), $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'ashbev%' OR option_name LIKE '\\_ashbev%'" ) );
 same( false, $table() );
 same( false, $table( Guests::table() ), 'guests table gone' );
