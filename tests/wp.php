@@ -141,3 +141,39 @@ function type_id( object $row, string $name ): string {
 	}
 	return '';
 }
+
+/** Add a date's tickets of one type to an order, as the checkout does: the date and type go on the line. */
+function line( WC_Order $order, object $row, string $name, int $count ): void {
+	$product = wc_get_product( Ashbi\Events\Tickets\Products::of( $row->event_id, type_id( $row, $name ) ) );
+	$total   = (string) wc_get_price_excluding_tax( $product, array( 'qty' => $count ) );
+	$item    = new WC_Order_Item_Product();
+	$item->set_props( array( 'product' => $product, 'quantity' => $count, 'subtotal' => $total, 'total' => $total ) );
+	Ashbi\Events\Tickets\Cart::order_line( $item, '', array( 'product_id' => $product->get_id(), Ashbi\Events\Tickets\Cart::DATE => $row->id ) );
+	$order->add_item( $item );
+}
+
+/** An order for a date's tickets (type name => how many), waiting for payment but not placed yet. Billed to Sam. */
+function order( object $row, array $qty, string $gateway = 'cheque' ): WC_Order {
+	$order = wc_create_order();
+	foreach ( $qty as $name => $count ) {
+		line( $order, $row, (string) $name, $count );
+	}
+	$order->set_billing_first_name( 'Sam' );
+	$order->set_billing_email( 'sam@x.test' );
+	$order->set_payment_method( $gateway );
+	$order->calculate_totals();
+	$order->set_status( 'pending' );
+	$order->save();
+	return $order;
+}
+
+/** Place an order for a date's tickets, as the checkout does. The order, or what stopped it. */
+function buy( object $row, array $qty, string $gateway = 'cheque' ): WC_Order|WP_Error {
+	$order = order( $row, $qty, $gateway );
+	try {
+		Ashbi\Events\Tickets\Orders::placed( $order );
+	} catch ( Exception $e ) {
+		return new WP_Error( method_exists( $e, 'getErrorCode' ) ? (string) $e->getErrorCode() : (string) $e->getCode(), $e->getMessage() );
+	}
+	return $order;
+}
