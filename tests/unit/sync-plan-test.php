@@ -66,6 +66,8 @@ same( array( 1 => '2027-02-01 19:00' ), SyncPlan::make( array( row( 1, '2027-01-
 $off = array( array( 'cancelled' => true ) + row( 1, '2027-01-05 19:00', true ), row( 2, '2027-01-12 19:00' ) );
 same( array( array( 1 ), array( 2 => '2027-02-01 19:00' ), array(), array(), array() ), plan( $off, array( '2027-02-01 19:00' ), array(), true ), 'cancelled stays where it is' );
 same( array( array( 1 ), array(), array( '2027-02-01 19:00' ), array(), array( 3 ) ), plan( array( $off[0], row( 3, '2027-01-19 19:00' ) ), array( '2027-02-01 19:00' ), array( 3 ), true ), 'cancelled, and a date with guests: neither moves' );
+// When a date with guests is asked about, the one-off's day is a new date, so its guests can be moved there.
+same( array( array(), array(), array( '2027-01-20 19:00' ), array( 2 ), array( 1 ) ), plan( array( row( 1, '2027-01-05 19:00' ), row( 2, '2027-01-12 19:00' ) ), array( '2027-01-20 19:00' ), array( 1 ), true ), 'no guest-less date takes the day' );
 // A date the owner chose to keep stays, and isn't asked about again.
 same( array( array( 1 ), array(), array( '2027-01-06 19:00' ), array(), array() ), plan( array( pinned( 1, '2027-01-05 19:00' ) ), array( '2027-01-06 19:00' ), array( 1 ) ) );
 same( array( array( 1 ), array(), array( '2027-01-05 20:00' ), array(), array() ), plan( array( pinned( 1, '2027-01-05 19:00' ) ), array( '2027-01-05 20:00' ), array( 1 ), true ) );

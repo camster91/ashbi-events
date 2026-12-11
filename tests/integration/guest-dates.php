@@ -80,6 +80,14 @@ same( 'guests', Fields::save( $id, array( 'start' => '2035-03-01 19:00', 'end' =
 // A series turned into a one-off asks too.
 [ $id, $ids ] = $make();
 same( 'guests', Fields::save( $id, array( 'start' => '2035-02-01 19:00', 'end' => '2035-02-01 20:00', 'rule' => array( 'freq' => 'none' ) ) + $weekly( 2 ) )->get_error_code() );
+// And offers to move guests to the one-off's day, the same month.
+$one   = array( 'start' => '2035-01-20 19:00', 'end' => '2035-01-20 20:00', 'rule' => array( 'freq' => 'none' ) ) + $weekly( 2 );
+$asked = Fields::save( $id, $one );
+same( array( '2035-01-20 19:00', '' ), array_column( $asked->get_error_data(), 'to' ), 'move is offered' );
+same( $id, Fields::save( $id, $one, '', array( $ids[0] => 'move', $ids[1] => 'keep' ) ) );
+same( array( '01-09 19:00', '01-20 19:00' ), $slots( $id ) );
+same( $ids[0], (int) rows( $id )[1]->id, 'moved' );
+same( 1, count( Store::for_date( $ids[0] ) ), 'with its guest' );
 
 // A cancelled date that still lists guests isn't moved to the one-off's day (Review Focus 4).
 fresh();

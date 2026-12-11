@@ -80,9 +80,11 @@ final class SyncPlan {
 
 		// Same day; or, for a one-off, the one date there is. One of several may move there too, but not one with guests
 		// or a cancelled one, which may still list guests.
+		// If a date with guests will be asked about, the day stays free, so the owner can move them there.
+		$asking = $one_off && array_intersect( array_keys( $left ), $guests );
 		foreach ( $left as $id => $row ) {
 			foreach ( $wanted as $slot ) {
-				if ( ( $one_off && ( 1 === count( $rows ) || self::free( $row, $guests ) ) ) || substr( $slot, 0, 10 ) === substr( $row['slot'], 0, 10 ) ) {
+				if ( ( $one_off && ( 1 === count( $rows ) || ( ! $asking && self::free( $row, $guests ) ) ) ) || substr( $slot, 0, 10 ) === substr( $row['slot'], 0, 10 ) ) {
 					$plan->move[ $id ] = $slot;
 					unset( $wanted[ $slot ], $left[ $id ] );
 					break;
