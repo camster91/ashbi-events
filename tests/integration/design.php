@@ -100,5 +100,18 @@ foreach ( array( 'row', 'card', 'poster' ) as $name ) {
 	$html = $show( $pattern['content'] ?? '' );
 	has( 'Alpha', $html, "$name draws" );
 }
+
+// "Spots left" is in the block picker and in every design (Task 4 Step 3).
+wp_register_script( 'ashbev-blocks', false );
+Ashbi\Events\Display\Blocks::editor_data();
+has( '["spots","Spots left"]', implode( '', (array) wp_scripts()->get_data( 'ashbev-blocks', 'before' ) ), 'in the picker' );
+fresh();
+at( null );
+rsvp( 3 );
+foreach ( array( 'row', 'card', 'poster' ) as $name ) {
+	$pattern = WP_Block_Patterns_Registry::get_instance()->get_registered( "ashbev/$name" );
+	has( '"show":"spots"', $pattern['content'], "$name offers spots left" );
+	has( '3 spots left', $show( $pattern['content'] ), "$name shows them" );
+}
 fresh();
 done();

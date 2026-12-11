@@ -59,6 +59,13 @@ exec( 'zipinfo -1 ' . escapeshellarg( (string) end( $out ) ), $files );
 foreach ( array( 'ashbi-events.php', 'uninstall.php', 'readme.txt', 'src/Plugin.php', 'assets/ashbi-ui/looks.php' ) as $need ) {
 	ok( in_array( "ashbi-events/$need", $files, true ), "zip has $need" );
 }
+// The QR code library's licence travels with it, in the repository and in the zip.
+$zip = (string) end( $out );
+foreach ( array( (string) file_get_contents( "$repo/LICENSE" ), (string) shell_exec( 'unzip -p ' . escapeshellarg( $zip ) . ' ashbi-events/LICENSE' ) ) as $where => $licence ) {
+	foreach ( array( 'Third-party code', 'qrcode-generator', 'kazuhikoarase', '83b7e8fe', 'Copyright (c) 2009 Kazuhiko Arase', 'MIT license', 'Permission is hereby granted, free of charge' ) as $bit ) {
+		has( $bit, $licence, ( $where ? 'zip' : 'repository' ) . " LICENSE credits the QR code library: $bit" );
+	}
+}
 foreach ( $files as $file ) {
 	ok( str_starts_with( $file, 'ashbi-events/' ), "$file sits in ashbi-events/" );
 	ok( ! preg_match( '#/\.|^ashbi-events/(tests|docs|design|scripts|node_modules|dist|build)/|\.(map|md)$#', $file ), "$file belongs in the zip" );

@@ -65,6 +65,33 @@ preg_match( '/aria-describedby="([^"]+)"/', $box[0], $by );
 ok( 1 === preg_match( '/id="' . $by[1] . '"[^>]*>Type your name\./', $html ), 'tied to its box' );
 same( 1, count( Store::for_date( $row->id ) ) );
 
+// A line break in an email never reaches an email header or the page.
+$mailed = array();
+$told   = null;
+$listen = static function ( $guest ) use ( &$told ) {
+	$told = $guest;
+};
+add_action( 'ashbev_booking', $listen );
+$block = static function ( $short, $mail ) use ( &$mailed ) {
+	$mailed[] = $mail;
+	return true;
+};
+add_filter( 'pre_wp_mail', $block, 10, 2 );
+foreach ( array( "z@x.test\r\nBcc: evil@x.test", "z@x.test\nBcc: evil@x.test", "z\r\n@x.test", "z@x.test\r\n\r\nHi" ) as $bad ) {
+	$html = $send( $row, array( 'email' => $bad ) )['html'] ?? '';
+	has( 'That email doesn&#039;t look right.', $html, 'refused: ' . wp_json_encode( $bad ) );
+	lacks( 'evil@x.test', $html );
+}
+same( 1, count( Store::for_date( $row->id ) ), 'nothing saved' );
+same( array(), $mailed, 'nothing sent' );
+$got = $send( $row, array( 'name' => "Zed\r\nBcc: evil@x.test", 'email' => "Z@x.test\r\n" ) );
+$zed = Store::find( $row->id, 'z@x.test' );
+ok( $zed && ! preg_match( '/[\r\n]/', $zed->name . $zed->email ), 'tidied, not trusted' );
+ok( $told && ! preg_match( '/[\r\n]/', $told->name . $told->email ), 'what the emails will use is one line' );
+Booking::cancel( $zed->id );
+remove_action( 'ashbev_booking', $listen );
+remove_filter( 'pre_wp_mail', $block, 10 );
+
 // Again.
 $html = $send( $row, array( 'email' => 'SAM@x.test' ) )['html'];
 has( 'already signed up', $html );
@@ -159,7 +186,7 @@ $ask = static function () use ( $list ): int {
 	return get_num_queries() - $before;
 };
 $ids = array();
-for ( $i = 0; $i < 30; $i++ ) {
+for ( $i = 0; $i < 50; $i++ ) {
 	$ids[] = rsvp( 5, array( 'join' => 'none' ) )->event_id;
 }
 $plain = $ask();

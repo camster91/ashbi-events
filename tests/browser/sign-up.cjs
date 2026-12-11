@@ -109,7 +109,7 @@ run( async ( browser ) => {
 		for ( const theme of [ 'light', 'dark' ] ) {
 			php( `update_option( "ashbev_style", array( "look" => "${ look }", "theme" => "${ theme }" ) );` );
 			await page.goto( url );
-			await axe( page, `form, ${ look } ${ theme }`, '.ashbev-event--signup', { runOnly: [ 'color-contrast', 'label' ] } );
+			await axe( page, `page with form, ${ look } ${ theme }` );
 			await noSideways( page, `form, ${ look } ${ theme }` );
 		}
 	}
