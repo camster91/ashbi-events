@@ -16,6 +16,8 @@ use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
 use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Guests\SignUp;
+use Ashbi\Events\Tickets\Cart;
+use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -95,7 +97,11 @@ final class EventPage {
 		}
 		Style::load();
 		$sign = SignUp::section( $row );
-		return self::above( $row ) . $html . ( '' === $sign ? '' : self::box( 'ashbev-event--signup', $sign ) ) . self::below( $row );
+		$buy  = Cart::section( $row );
+		return self::above( $row ) . $html
+			. ( '' === $sign ? '' : self::box( 'ashbev-event--signup', $sign ) )
+			. ( '' === $buy ? '' : self::box( 'ashbev-event--tickets', $buy ) )
+			. self::below( $row );
 	}
 
 	/**
@@ -151,6 +157,8 @@ final class EventPage {
 				$press .= Listing::join( $event['join_url'], Details::join_label( $row, $event ) );
 			} elseif ( Places::is_open( $row ) ) {
 				$press .= Listing::join( '#' . SignUp::ID, Details::join_label( $row, $event ) );
+			} elseif ( Places::on_sale( $row ) ) {
+				$press .= Listing::join( '#' . Cart::ID, Details::join_label( $row, $event ) );
 			}
 			$html .= '<div class="ashbev-event__press">' . $press . self::calendar( $row ) . '</div>';
 		}
@@ -251,7 +259,9 @@ final class EventPage {
 		if ( ! is_singular( Type::POST ) || ! Feed::is_public( get_queried_object_id() ) ) {
 			return;
 		}
-		$list = array_map( array( self::class, 'schema' ), self::upcoming( get_queried_object_id(), self::MOST ) );
+		$rows = self::upcoming( get_queried_object_id(), self::MOST );
+		Places::prime( $rows );
+		$list = array_map( array( self::class, 'schema' ), $rows );
 		if ( $list ) {
 			wp_print_inline_script_tag(
 				(string) wp_json_encode(
@@ -307,6 +317,29 @@ final class EventPage {
 				'address' => '' === $address ? $d['place'] : $address,
 			);
 		}
+		if ( 'tickets' === $event['join'] && $event['tickets'] && Shop::ready() ) {
+			$out['offers'] = self::offer( $row, $event['tickets'], '' === $d['join'] ? $d['link'] : $d['join'] );
+		}
 		return array_filter( $out, static fn( $value ): bool => '' !== $value );
+	}
+
+	/**
+	 * What tickets for a date cost, for search engines: the lowest price, and whether any are left.
+	 *
+	 * @param object $row   Date.
+	 * @param array  $types Ticket types, as Types::get() gives.
+	 * @param string $url   Where to buy them.
+	 */
+	private static function offer( object $row, array $types, string $url ): array {
+		$prices = array_column( $types, 'price' );
+		usort( $prices, static fn( string $a, string $b ): int => (float) $a <=> (float) $b );
+		$left = Places::on_sale( $row ) && 0 !== Places::tickets_left( $row );
+		return array(
+			'@type'         => 'Offer',
+			'price'         => $prices[0],
+			'priceCurrency' => get_woocommerce_currency(),
+			'availability'  => 'https://schema.org/' . ( $left ? 'InStock' : 'SoldOut' ),
+			'url'           => $url,
+		);
 	}
 }

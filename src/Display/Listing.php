@@ -346,6 +346,9 @@ final class Listing {
 		if ( '' !== $d['place'] ) {
 			$html .= '<p class="ashbev-item__place">' . esc_html( $d['place'] ) . '</p>';
 		}
+		if ( '' !== $d['price'] ) {
+			$html .= '<p class="ashbev-item__price">' . esc_html( $d['price'] ) . '</p>';
+		}
 		if ( '' !== $d['summary'] ) {
 			$html .= '<p class="ashbev-item__summary">' . esc_html( $d['summary'] ) . '</p>';
 		}

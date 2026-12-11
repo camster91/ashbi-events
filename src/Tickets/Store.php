@@ -183,19 +183,32 @@ final class Store {
 	 * @return array<string,int>
 	 */
 	public static function sold( int $date_id ): array {
+		return self::sold_on( array( $date_id ) )[ $date_id ];
+	}
+
+	/**
+	 * The same for several dates at once, by date.
+	 *
+	 * @param int[] $date_ids Dates.
+	 * @return array<int,array<string,int>>
+	 */
+	public static function sold_on( array $date_ids ): array {
 		global $wpdb;
+		$date_ids = array_values( array_unique( array_map( 'intval', $date_ids ) ) );
+		$out      = array_fill_keys( $date_ids, array() );
+		if ( ! $date_ids ) {
+			return $out;
+		}
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT t.type, COUNT(*) n FROM ' . self::table() . ' t JOIN ' . Guests::table() . " g ON g.id = t.guest_id
-				WHERE t.date_id = %d AND ( t.status = 'valid' OR ( t.status = 'held' AND g.status != 'cancelled' AND ( g.until_utc IS NULL OR g.until_utc > %s ) ) )
-				GROUP BY t.type ORDER BY t.type",
-				$date_id,
+				'SELECT t.date_id, t.type, COUNT(*) n FROM ' . self::table() . ' t JOIN ' . Guests::table() . " g ON g.id = t.guest_id
+				WHERE t.date_id IN (" . implode( ',', $date_ids ) . ") AND ( t.status = 'valid' OR ( t.status = 'held' AND g.status != 'cancelled' AND ( g.until_utc IS NULL OR g.until_utc > %s ) ) )
+				GROUP BY t.date_id, t.type ORDER BY t.date_id, t.type",
 				Guests::utc()
 			)
 		);
-		$out = array();
 		foreach ( $rows as $row ) {
-			$out[ (string) $row->type ] = (int) $row->n;
+			$out[ (int) $row->date_id ][ (string) $row->type ] = (int) $row->n;
 		}
 		return $out;
 	}

@@ -31,6 +31,13 @@ final class Products {
 	private const STUCK = '_ashbev_products_failed';
 
 	/**
+	 * Each event's products, as all() found them on this visit.
+	 *
+	 * @var array<int,array<string,int>>
+	 */
+	private static array $found = array();
+
+	/**
 	 * Hook in. Only when WooCommerce is ready (see Shop).
 	 */
 	public static function register(): void {
@@ -49,11 +56,13 @@ final class Products {
 		if ( ! Shop::ready() ) {
 			return null;
 		}
+		unset( self::$found[ $event_id ] );
 		try {
 			$stop = self::bring( $event_id );
 		} catch ( \Exception $e ) {
 			$stop = self::failed();
 		}
+		unset( self::$found[ $event_id ] );
 		if ( $stop ) {
 			update_post_meta( $event_id, self::STUCK, '1' );
 		} else {
@@ -188,7 +197,7 @@ final class Products {
 	}
 
 	/**
-	 * An event's products, by ticket type, published or not.
+	 * An event's products, by ticket type, published or not. Looked up once a visit.
 	 *
 	 * @param int $event_id Event.
 	 * @return array<string,int>
@@ -196,6 +205,9 @@ final class Products {
 	private static function all( int $event_id ): array {
 		if ( ! $event_id || ! post_type_exists( 'product' ) ) {
 			return array();
+		}
+		if ( isset( self::$found[ $event_id ] ) ) {
+			return self::$found[ $event_id ];
 		}
 		$ids = get_posts(
 			array(
@@ -216,6 +228,7 @@ final class Products {
 				$out[ $type ] ??= (int) $id;
 			}
 		}
+		self::$found[ $event_id ] = $out;
 		return $out;
 	}
 }
