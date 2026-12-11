@@ -11,6 +11,7 @@ namespace Ashbi\Events\Guests;
 
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Event\Fields;
+use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -33,6 +34,34 @@ final class Places {
 	 */
 	public static function takes( int $event_id ): bool {
 		return 'rsvp' === get_post_meta( $event_id, Fields::META . 'join', true );
+	}
+
+	/**
+	 * Does this event count places: sign-ups or tickets?
+	 *
+	 * @param int $event_id Event.
+	 */
+	public static function counted( int $event_id ): bool {
+		return in_array( get_post_meta( $event_id, Fields::META . 'join', true ), array( 'rsvp', 'tickets' ), true );
+	}
+
+	/**
+	 * Does this event sell tickets? True even while WooCommerce is off: sold tickets still count and check in.
+	 *
+	 * @param int $event_id Event.
+	 */
+	public static function sells( int $event_id ): bool {
+		return 'tickets' === get_post_meta( $event_id, Fields::META . 'join', true );
+	}
+
+	/**
+	 * Can people buy tickets for this date now?
+	 *
+	 * @param object $row Date.
+	 */
+	public static function on_sale( object $row ): bool {
+		$post = get_post( $row->event_id );
+		return $post && 'publish' === $post->post_status && '' === $post->post_password && 'on' === $row->status && self::sells( $row->event_id ) && ! self::started( $row ) && Shop::ready();
 	}
 
 	/**
@@ -61,7 +90,7 @@ final class Places {
 	}
 
 	/**
-	 * Can people sign up for it now?
+	 * Can people sign up for it now? Sign-ups only: for tickets, see on_sale().
 	 *
 	 * @param object $row Date.
 	 */

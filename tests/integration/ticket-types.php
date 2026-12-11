@@ -49,7 +49,7 @@ function refuses( string $message, array $raw ): void {
 		has( $message, implode( ' | ', $got->get_error_messages() ) );
 	}
 }
-$wrong = Fields::check( array( 'name' => 'X', 'join' => 'tickets', 'tickets' => array( array( 'name' => '', 'price' => 'ten', 'limit' => '-1' ) ) ) );
+$wrong = Fields::check( array( 'name' => 'X', 'start' => '2027-03-05 19:00', 'join' => 'tickets', 'tickets' => array( array( 'name' => '', 'price' => 'ten', 'limit' => '-1' ) ) ) );
 same( array( 'tickets' ), is_wp_error( $wrong ) ? $wrong->get_error_codes() : array(), 'one place for ticket problems' );
 if ( is_wp_error( $wrong ) ) {
 	$said = implode( ' ', $wrong->get_error_messages() );

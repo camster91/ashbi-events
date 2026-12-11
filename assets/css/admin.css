@@ -492,3 +492,22 @@
 		width: 100%;
 	}
 }
+
+.ashbev-form .ashbev-ticket {
+	border: 1px solid var(--ashbev-line);
+	border-radius: 8px;
+	display: grid;
+	gap: 10px;
+	margin: 0;
+	min-width: 0;
+	padding: 0 12px 12px;
+}
+
+.ashbev-ticket > legend {
+	font-weight: 600;
+	padding: 0 4px;
+}
+
+.ashbev-tickets > .button {
+	justify-self: start;
+}

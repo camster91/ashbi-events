@@ -9,10 +9,15 @@ declare( strict_types=1 );
 
 namespace Ashbi\Events\Event;
 
+use Ashbi\Events\Dates\Store as Dates;
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Domain\Rule;
 use Ashbi\Events\Guests\Booking;
 use Ashbi\Events\Guests\Store as Guests;
+use Ashbi\Events\Tickets\Products;
+use Ashbi\Events\Tickets\Shop;
+use Ashbi\Events\Tickets\Store as Tickets;
+use Ashbi\Events\Tickets\Types;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -31,7 +36,7 @@ final class Fields {
 	/**
 	 * How people join.
 	 */
-	public const JOIN = array( 'none', 'link', 'rsvp' );
+	public const JOIN = array( 'none', 'link', 'rsvp', 'tickets' );
 
 	/**
 	 * Everything about an event.
@@ -62,6 +67,7 @@ final class Fields {
 			'question'    => $meta( 'question' ),
 			'join_url'    => $meta( 'join_url' ),
 			'join_label'  => $meta( 'join_label' ),
+			'tickets'     => Types::get( $event_id ),
 		);
 	}
 
@@ -109,7 +115,7 @@ final class Fields {
 		if ( isset( $raw['join'] ) ) {
 			$out['join'] = in_array( $raw['join'], self::JOIN, true ) ? $raw['join'] : 'none';
 		}
-		if ( isset( $raw['capacity'] ) && in_array( $out['join'] ?? 'rsvp', array( 'rsvp' ), true ) ) {
+		if ( isset( $raw['capacity'] ) && in_array( $out['join'] ?? 'rsvp', array( 'rsvp', 'tickets' ), true ) ) {
 			$most = $text( 'capacity' );
 			if ( '' === $most || 0 === $raw['capacity'] ) {
 				$out['capacity'] = 0;
@@ -117,6 +123,16 @@ final class Fields {
 				$out['capacity'] = (int) $most;
 			} else {
 				$error->add( 'capacity', __( 'Type how many people can come, or leave it blank for no limit.', 'ashbi-events' ) );
+			}
+		}
+		if ( isset( $raw['tickets'] ) && 'tickets' === ( $out['join'] ?? 'tickets' ) ) {
+			$types = Types::check( $raw['tickets'] );
+			if ( is_wp_error( $types ) ) {
+				foreach ( $types->get_error_messages() as $message ) {
+					$error->add( 'tickets', $message );
+				}
+			} else {
+				$out['tickets'] = $types;
 			}
 		}
 		if ( isset( $raw['description'] ) ) {
@@ -220,9 +236,15 @@ final class Fields {
 		$write = static function ( int $id ) use ( $new, $choices ): ?\WP_Error {
 			$before = self::schedule( $id );
 			$was    = $before ? ! $before['rule']->repeats() : null; // Read before the new rule is saved.
-			$stop   = self::may_change( $id, $new, $choices, $was );
+			if ( isset( $new['tickets'] ) ) {
+				$new['tickets'] = Types::settle( $new['tickets'], Types::get( $id ) );
+			}
+			$stop = self::may_change( $id, $new, $choices, $was );
 			if ( $stop ) {
 				return $stop;
+			}
+			if ( isset( $new['tickets'] ) ) {
+				update_post_meta( $id, self::META . Types::KEY, wp_slash( array_values( $new['tickets'] ) ) );
 			}
 			foreach ( array( 'start', 'end', 'all_day', 'rule', 'online', 'online_url', 'join', 'join_url', 'capacity', ...self::TEXT ) as $key ) {
 				if ( isset( $new[ $key ] ) ) {
@@ -257,6 +279,12 @@ final class Fields {
 		}
 		$saved = wp_update_post( wp_slash( array( 'ID' => $event_id ) + $post ), true );
 		Booking::refill( $event_id ); // There may be more room.
+		if ( ! is_wp_error( $saved ) && Shop::ready() ) {
+			$stop = Products::sync( $event_id ); // After the lock: WooCommerce runs its own hooks as products save.
+			if ( $stop ) {
+				return $stop;
+			}
+		}
 		return $saved;
 	}
 
@@ -269,6 +297,12 @@ final class Fields {
 	 * @param bool|null $was     Whether it happened once before this change, as Sync::apply().
 	 */
 	private static function may_change( int $id, array $new, array $choices, ?bool $was = null ): ?\WP_Error {
+		if ( isset( $new['tickets'] ) ) {
+			$stop = self::sold_types( $id, $new['tickets'] );
+			if ( $stop ) {
+				return $stop;
+			}
+		}
 		if ( ! Guests::dates( $id ) ) {
 			return null;
 		}
@@ -286,6 +320,30 @@ final class Fields {
 			}
 			if ( ! in_array( $choice, array( 'move', 'keep', 'cancel' ), true ) || ( 'move' === $choice && '' === $to ) ) {
 				return new \WP_Error( 'guests', __( 'People have signed up for dates this changes. Choose what to do with each one, then save again.', 'ashbi-events' ), $asks );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * A ticket type can't be taken away while it's sold for dates still to come.
+	 *
+	 * @param int   $id    Event.
+	 * @param array $types The types it would have, by id.
+	 */
+	private static function sold_types( int $id, array $types ): ?\WP_Error {
+		$gone = array_diff_key( Types::get( $id ), $types );
+		if ( ! $gone ) {
+			return null;
+		}
+		$now = Guests::utc();
+		foreach ( Dates::rows( $id ) as $row ) {
+			if ( 'on' !== $row->status || $row->end_utc < $now ) {
+				continue;
+			}
+			foreach ( array_intersect_key( $gone, Tickets::sold( $row->id ) ) as $type ) {
+				/* translators: %s: a ticket type, such as Child. */
+				return new \WP_Error( 'tickets', sprintf( __( 'People have bought %s tickets for upcoming dates, so it can\'t be removed.', 'ashbi-events' ), $type['name'] ) );
 			}
 		}
 		return null;

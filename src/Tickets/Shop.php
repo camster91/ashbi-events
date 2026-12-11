@@ -29,7 +29,7 @@ final class Shop {
 	 *
 	 * @var string[]
 	 */
-	private const PARTS = array();
+	private const PARTS = array( Products::class );
 
 	/**
 	 * Hook in. Safe without WooCommerce: nothing here touches it until it says it's loading.

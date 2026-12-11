@@ -1,0 +1,188 @@
+<?php
+/**
+ * One hidden WooCommerce product for each ticket type.
+ *
+ * @package AshbiEvents
+ */
+
+declare( strict_types=1 );
+
+namespace Ashbi\Events\Tickets;
+
+use Ashbi\Events\Event\Fields;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The event form owns each product's name and price. Whatever else the owner sets in WooCommerce, such as the tax
+ * class, stays. Products are only made and changed through WooCommerce's own product classes.
+ */
+final class Products {
+
+	/**
+	 * Product meta: the event, and the ticket type's id.
+	 */
+	public const EVENT = '_ashbev_event';
+	public const TYPE  = '_ashbev_type';
+
+	/**
+	 * Hook in. Only when WooCommerce is ready (see Shop).
+	 */
+	public static function register(): void {
+		add_filter( 'woocommerce_add_to_cart_validation', array( self::class, 'refuse' ), 10, 2 );
+		add_action( 'woocommerce_store_api_validate_add_to_cart', array( self::class, 'refuse_api' ) );
+	}
+
+	/**
+	 * Bring an event's products up to date with its ticket types: one published, hidden, virtual product each. Types
+	 * that have gone, or all of them when the event no longer sells tickets, go private. Call it outside the event's
+	 * lock: WooCommerce runs its own hooks as products save.
+	 *
+	 * @param int $event_id Event.
+	 */
+	public static function sync( int $event_id ): ?\WP_Error {
+		if ( ! Shop::ready() ) {
+			return null;
+		}
+		$event = Fields::get( $event_id );
+		$types = 'tickets' === $event['join'] ? $event['tickets'] : array();
+		$have  = self::all( $event_id );
+
+		foreach ( $types as $id => $type ) {
+			$product = isset( $have[ $id ] ) ? wc_get_product( $have[ $id ] ) : null;
+			if ( ! $product instanceof \WC_Product_Simple ) {
+				$product = new \WC_Product_Simple();
+				$product->set_manage_stock( false );
+				$product->set_reviews_allowed( false );
+				$product->update_meta_data( self::EVENT, (string) $event_id );
+				$product->update_meta_data( self::TYPE, $id );
+			}
+			/* translators: 1: an event's name. 2: a ticket type, such as Adult. */
+			$product->set_name( sprintf( __( '%1$s: %2$s', 'ashbi-events' ), $event['name'], $type['name'] ) );
+			$product->set_status( 'publish' );
+			$product->set_catalog_visibility( 'hidden' );
+			$product->set_virtual( true );
+			$product->set_regular_price( $type['price'] );
+			$product->set_sale_price( '' );
+			$product->set_date_on_sale_from( null );
+			$product->set_date_on_sale_to( null );
+			if ( ! $product->save() ) {
+				return self::failed();
+			}
+		}
+
+		foreach ( array_diff_key( $have, $types ) as $product_id ) {
+			$product = wc_get_product( $product_id );
+			if ( $product && 'private' !== $product->get_status() ) {
+				$product->set_status( 'private' );
+				if ( ! $product->save() ) {
+					return self::failed();
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The product for a ticket type, or 0.
+	 *
+	 * @param int    $event_id Event.
+	 * @param string $type     Ticket type's id.
+	 */
+	public static function of( int $event_id, string $type ): int {
+		return self::all( $event_id )[ $type ] ?? 0;
+	}
+
+	/**
+	 * Which event and ticket type a product is for, or null when it isn't one of ours.
+	 *
+	 * @param int $product_id Product.
+	 * @return array{event:int,type:string}|null
+	 */
+	public static function which( int $product_id ): ?array {
+		$product = $product_id && function_exists( 'wc_get_product' ) ? wc_get_product( $product_id ) : null;
+		if ( ! $product ) {
+			return null;
+		}
+		$event = (int) $product->get_meta( self::EVENT );
+		$type  = (string) $product->get_meta( self::TYPE );
+		return $event && '' !== $type ? array(
+			'event' => $event,
+			'type'  => $type,
+		) : null;
+	}
+
+	/**
+	 * Our products can't be added to the basket from outside, such as with ?add-to-cart=: a ticket needs its date.
+	 *
+	 * @param mixed $passed     Whether it can go in so far.
+	 * @param mixed $product_id Product.
+	 * @return mixed
+	 */
+	public static function refuse( $passed, $product_id ) {
+		if ( $passed && is_numeric( $product_id ) && self::which( (int) $product_id ) ) {
+			wc_add_notice( self::choose(), 'error' );
+			return false;
+		}
+		return $passed;
+	}
+
+	/**
+	 * The same, for the block cart's Store API.
+	 *
+	 * @param mixed $product Product.
+	 * @throws \Automattic\WooCommerce\StoreApi\Exceptions\RouteException When it's one of ours.
+	 */
+	public static function refuse_api( $product ): void {
+		if ( $product instanceof \WC_Product && self::which( $product->get_id() ) ) {
+			throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( 'ashbev_choose_date', self::choose(), 400 ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the Store API sends it as JSON; the block cart escapes it.
+		}
+	}
+
+	/**
+	 * What to do instead.
+	 */
+	private static function choose(): string {
+		return __( 'Choose a date on the event\'s page to buy tickets.', 'ashbi-events' );
+	}
+
+	/**
+	 * Saving a product went wrong.
+	 */
+	private static function failed(): \WP_Error {
+		return new \WP_Error( 'products', __( 'Your tickets couldn\'t be set up in WooCommerce. Save again to try once more.', 'ashbi-events' ) );
+	}
+
+	/**
+	 * An event's products, by ticket type, published or not.
+	 *
+	 * @param int $event_id Event.
+	 * @return array<string,int>
+	 */
+	private static function all( int $event_id ): array {
+		if ( ! $event_id || ! post_type_exists( 'product' ) ) {
+			return array();
+		}
+		$ids = get_posts(
+			array(
+				'post_type'        => 'product',
+				'post_status'      => array( 'publish', 'private', 'draft', 'pending', 'future' ),
+				'numberposts'      => -1,
+				'fields'           => 'ids',
+				'orderby'          => 'ID',
+				'order'            => 'ASC',
+				'suppress_filters' => true,
+				'meta_key'         => self::EVENT, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one event's few products.
+				'meta_value'       => (string) $event_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			)
+		);
+		$out = array();
+		foreach ( $ids as $id ) {
+			$type = (string) get_post_meta( (int) $id, self::TYPE, true );
+			if ( '' !== $type ) {
+				$out[ $type ] ??= (int) $id;
+			}
+		}
+		return $out;
+	}
+}
