@@ -56,6 +56,9 @@ final class GuestList {
 		if ( 'csv' === $does ) {
 			self::download( $date );
 		}
+		if ( 'again_all' === $does ) {
+			self::back( self::resend_all( $date ) ? 'resent_all' : 'failed' );
+		}
 		if ( 'add' === $does ) {
 			$who = isset( $_POST['ashbev'] ) && is_array( $_POST['ashbev'] ) ? wp_unslash( $_POST['ashbev'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Booking::add() checks each field.
 			$got = self::add( $date, $who, ! empty( $_POST['over'] ) );
@@ -118,6 +121,55 @@ final class GuestList {
 					: new \WP_Error( 'not_needed', __( 'That email is out of date, so it wasn\'t sent.', 'ashbi-events' ) );
 		}
 		return $error;
+	}
+
+	/**
+	 * Queue again every email to a date's guests that didn't send, if this person may.
+	 *
+	 * @param int $date_id Date.
+	 * @return int How many were queued.
+	 */
+	public static function resend_all( int $date_id ): int {
+		$row = Dates::get( $date_id );
+		if ( ! $row || ! self::may( $row->event_id ) ) {
+			return 0;
+		}
+		$queued = 0;
+		foreach ( Queue::failed( array_column( Store::for_date( $date_id ), 'id' ) ) as $mail ) {
+			$queued += Queue::again( $mail, false ) ? 1 : 0;
+		}
+		return $queued;
+	}
+
+	/**
+	 * Says at the top of the Events and Guests screens when emails to guests didn't send, with a link to who.
+	 */
+	public static function unsent(): string {
+		if ( ! current_user_can( Access::CAP ) ) {
+			return '';
+		}
+		$dates = Queue::unsent();
+		$count = array_sum( $dates );
+		if ( ! $count ) {
+			return '';
+		}
+		$link = 1 === count( $dates ) ? Menu::url( self::PAGE, array( 'date' => array_key_first( $dates ) ) ) : Menu::url( self::PAGE );
+		return sprintf(
+			'<div class="notice inline notice-warning" role="status"><p>%s <a href="%s">%s</a></p></div>',
+			esc_html( self::missed( $count ) . '.' ),
+			esc_url( $link ),
+			esc_html__( 'See who', 'ashbi-events' )
+		);
+	}
+
+	/**
+	 * "3 emails didn't send".
+	 *
+	 * @param int $count How many.
+	 */
+	private static function missed( int $count ): string {
+		/* translators: %d: how many emails. */
+		return sprintf( _n( '%d email didn\'t send', '%d emails didn\'t send', $count, 'ashbi-events' ), $count );
 	}
 
 	/**
@@ -185,7 +237,7 @@ final class GuestList {
 			printf( '<div class="ashbev-studio__actions"><a class="button" href="%s">%s</a></div>', esc_url( Menu::url( self::PAGE ) ), esc_html__( 'All dates', 'ashbi-events' ) );
 		}
 		echo '</div>';
-		echo Menu::notice(), self::html( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
+		echo Menu::notice(), self::unsent(), self::html( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
 		echo '</div>';
 	}
 
@@ -211,13 +263,18 @@ final class GuestList {
 		$all    = Store::for_date( $date );
 		$shown  = '' === $search ? $all : Store::for_date( $date, $search );
 		$place  = Details::place( $row, $event );
+		$missed = count( Queue::failed( array_column( $all, 'id' ) ) );
 
 		$html = sprintf(
-			'<div class="ashbev-guests__head"><div><h2>%s</h2><p>%s</p><p class="ashbev-guests__numbers"><strong>%s</strong></p></div>%s</div>',
+			'<div class="ashbev-guests__head"><div><h2>%s</h2><p>%s</p><p class="ashbev-guests__numbers"><strong>%s</strong>%s</p></div>%s</div>',
 			esc_html( '' !== $event['name'] ? $event['name'] : __( '(no name)', 'ashbi-events' ) ),
 			esc_html( Details::when( $row ) . ( '' !== $place ? ' · ' . $place : '' ) ) . ( 'cancelled' === $row->status ? ' <strong class="ashbev-tag">' . esc_html__( 'Cancelled', 'ashbi-events' ) . '</strong>' : '' ),
 			esc_html( self::numbers( $row, $all, true ) ),
-			$all ? self::form( $date, '<input type="hidden" name="do" value="csv"><button class="button">' . esc_html__( 'Download the list', 'ashbi-events' ) . '</button>', 'ashbev-guests__download' ) : ''
+			$missed ? ' <strong class="ashbev-tag">' . esc_html( self::missed( $missed ) ) . '</strong>' : '',
+			$all ? '<div class="ashbev-guests__tools">'
+				. ( $missed ? self::form( $date, '<button class="button" name="do" value="again_all">' . esc_html__( 'Resend all that didn\'t send', 'ashbi-events' ) . '</button>' ) : '' )
+				. self::form( $date, '<input type="hidden" name="do" value="csv"><button class="button">' . esc_html__( 'Download the list', 'ashbi-events' ) . '</button>', 'ashbev-guests__download' )
+				. '</div>' : ''
 		);
 		$html .= sprintf(
 			'<form class="ashbev-find" method="get" action="%1$s" role="search"><input type="hidden" name="page" value="%2$s"><input type="hidden" name="date" value="%3$d"><label class="screen-reader-text" for="ashbev-guest-find">%4$s</label><input type="search" id="ashbev-guest-find" name="s" value="%5$s" placeholder="%4$s"><button class="button">%6$s</button></form>',
@@ -396,6 +453,7 @@ final class GuestList {
 			return self::nothing( __( 'Nothing coming up that people sign up for. To take sign-ups, edit an event and pick "Sign up here (RSVP)".', 'ashbi-events' ) );
 		}
 		$counts = Store::seats( array_column( $rows, 'id' ) );
+		$missed = Queue::unsent();
 		$html   = '<ul class="ashbev-rows">';
 		foreach ( $rows as $row ) {
 			$name  = wp_specialchars_decode( get_post_field( 'post_title', $row->event_id ), ENT_QUOTES );
@@ -406,7 +464,7 @@ final class GuestList {
 				esc_url( $link ),
 				esc_html( $name ),
 				esc_html( Details::when( $row ) ) . ( 'cancelled' === $row->status ? ' <strong class="ashbev-tag">' . esc_html__( 'Cancelled', 'ashbi-events' ) . '</strong>' : '' ),
-				esc_html( self::numbers( $row, $counts[ $row->id ] ) )
+				esc_html( self::numbers( $row, $counts[ $row->id ] ) ) . ( isset( $missed[ $row->id ] ) ? ' <strong class="ashbev-tag">' . esc_html( self::missed( $missed[ $row->id ] ) ) . '</strong>' : '' )
 			);
 		}
 		$html .= '</ul>';

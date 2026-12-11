@@ -122,6 +122,7 @@ final class Menu {
 			'in'           => __( 'Checked in.', 'ashbi-events' ),
 			'out'          => __( 'Check-in undone.', 'ashbi-events' ),
 			'resent'       => __( 'Email sent.', 'ashbi-events' ),
+			'resent_all'   => __( 'We\'re sending those emails again. They go out a few at a time. If any still don\'t send, they\'ll show here.', 'ashbi-events' ),
 			'not_sent'     => __( 'The email still didn\'t send. Check your site\'s email settings, or contact them another way.', 'ashbi-events' ),
 			'not_needed'   => __( 'That email is out of date now, so it wasn\'t sent. For example, their booking or the date has changed since. Nothing else is needed.', 'ashbi-events' ),
 		);

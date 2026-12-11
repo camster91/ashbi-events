@@ -416,6 +416,12 @@
 	margin: 0 0 4px;
 }
 
+.ashbev-guests__tools {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
 .ashbev-guests__numbers {
 	font-size: 15px;
 }

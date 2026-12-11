@@ -193,17 +193,46 @@ final class Queue {
 	}
 
 	/**
-	 * Try an email that didn't send once more, now.
+	 * How many bookings missed their latest email, by date. Only bookings still on, for dates that haven't ended.
 	 *
-	 * @param int $mail_id Email.
-	 * @return bool It went.
+	 * @return array<int,int>
 	 */
-	public static function again( int $mail_id ): bool {
+	public static function unsent(): array {
+		global $wpdb;
+		$table = self::table();
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT g.date_id, COUNT(*) n FROM {$table} m
+				JOIN (SELECT MAX(id) id FROM {$table} WHERE guest_id IN (SELECT guest_id FROM {$table} WHERE state = 'failed') GROUP BY guest_id) latest ON latest.id = m.id
+				JOIN " . Guests::table() . ' g ON g.id = m.guest_id JOIN ' . \Ashbi\Events\Dates\Store::table() . " d ON d.id = g.date_id
+				WHERE m.state = 'failed' AND g.status != 'cancelled' AND d.end_utc >= %s GROUP BY g.date_id ORDER BY g.date_id",
+				Guests::utc()
+			)
+		);
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[ (int) $row->date_id ] = (int) $row->n;
+		}
+		return $out;
+	}
+
+	/**
+	 * Try an email that didn't send once more: now, or with the next run of the queue.
+	 *
+	 * @param int  $mail_id Email.
+	 * @param bool $now     Send it now. Otherwise it's queued, and this says whether it was.
+	 * @return bool It went, or was queued.
+	 */
+	public static function again( int $mail_id, bool $now = true ): bool {
 		global $wpdb;
 		$table    = self::table();
 		$guest_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT guest_id FROM {$table} WHERE id = %d AND state = 'failed'", $mail_id ) );
 		if ( ! $guest_id || 1 !== (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET state = 'queued', changed_utc = %s WHERE id = %d AND state = 'failed'", Guests::utc(), $mail_id ) ) ) {
 			return false;
+		}
+		if ( ! $now ) {
+			self::later( 0 );
+			return true;
 		}
 		self::run( 20, $guest_id );
 		return 'sent' === $wpdb->get_var( $wpdb->prepare( "SELECT state FROM {$table} WHERE id = %d", $mail_id ) );
