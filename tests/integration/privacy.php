@@ -186,6 +186,9 @@ foreach ( array( $young, $theirs, $like, $more ) as $dir ) {
 	array_map( 'unlink', glob( "$dir/*" ) );
 	rmdir( $dir );
 }
+// A host that hides the temp folder (open_basedir) makes glob() answer false: the daily job still runs.
+$hidden = elsewhere( "get_temp_dir(); ini_set( 'open_basedir', ABSPATH ); echo Ashbi\\Events\\Mail\\Queue::leftovers();" );
+same( '0', trim( $hidden() ), 'a hidden temp folder is skipped, not an error' );
 // The emails' calendar files are named so they can be found.
 $sent = array();
 add_filter(

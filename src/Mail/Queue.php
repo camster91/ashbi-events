@@ -338,12 +338,12 @@ final class Queue {
 	public static function leftovers(): int {
 		$tmp  = trailingslashit( get_temp_dir() );
 		$gone = 0;
-		foreach ( (array) glob( $tmp . 'ashbev-*', GLOB_ONLYDIR ) as $dir ) {
+		foreach ( glob( $tmp . 'ashbev-*', GLOB_ONLYDIR ) ?: array() as $dir ) {
 			$file = $dir . '/event.ics';
 			if ( ! preg_match( '/^ashbev-[0-9a-f]{16}$/', basename( $dir ) ) || is_link( $dir ) || is_link( $file ) ) {
 				continue;
 			}
-			$inside = array_diff( (array) scandir( $dir ), array( '.', '..' ) );
+			$inside = array_diff( scandir( $dir ) ?: array(), array( '.', '..' ) );
 			if ( array( 'event.ics' ) !== array_values( $inside ) || ! is_file( $file ) || filemtime( $file ) > time() - HOUR_IN_SECONDS ) {
 				continue;
 			}
