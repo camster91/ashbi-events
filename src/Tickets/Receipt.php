@@ -132,7 +132,8 @@ final class Receipt {
 			foreach ( $lines as [ $what, $url ] ) {
 				$text .= $what . "\n" . $see . ': ' . $url . "\n\n";
 			}
-			echo esc_html( wp_strip_all_tags( $text ) ); // Plain text: no tags, and the address as it is.
+			// Plain text: no tags or HTML entities, so "St. Mary's" reads as it is, and the address as it is.
+			echo wp_strip_all_tags( html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- plain text, not HTML.
 			return;
 		}
 		$html = '<h2>' . esc_html__( 'Your tickets', 'ashbi-events' ) . '</h2>';
