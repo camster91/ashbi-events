@@ -404,10 +404,12 @@ final class EventList {
 	 */
 	private static function duplicate( int $id ): int|\WP_Error {
 		$event = Fields::get( $id );
-		if ( 'tickets' === $event['join'] && ! Shop::ready() ) {
-			return new \WP_Error( 'shop' ); // A new event can't sell tickets without WooCommerce: say why, not "try again".
-		}
 		/* translators: %s: event name. */
-		return Fields::save( 0, array( 'name' => sprintf( __( '%s (copy)', 'ashbi-events' ), $event['name'] ) ) + $event );
+		$copy = Fields::save( 0, array( 'name' => sprintf( __( '%s (copy)', 'ashbi-events' ), $event['name'] ) ) + $event );
+		if ( is_wp_error( $copy ) && 'tickets' === $event['join'] && ! Shop::ready() ) {
+			// A new event can't sell tickets without WooCommerce. Trying again won't help, so say why.
+			return new \WP_Error( 'shop', $copy->get_error_message() );
+		}
+		return $copy;
 	}
 }
