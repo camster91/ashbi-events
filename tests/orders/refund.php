@@ -233,6 +233,98 @@ same( 1, Seats::cancel( array( $only ) ) );
 same( 0, Seats::cancel( array( $only ) ), 'once' );
 same( 4, Places::left( $three, true ) );
 
+// Waiting for a bank transfer, refunded in part before it's paid, then marked paid: tickets for what wasn't refunded.
+// The refunded ones get none, and the seats they held are free again.
+$four = tickets( 6 );
+$wait = buy( $four, array( 'Adult' => 3, 'Child' => 1 ), 'bacs' );
+$wait->update_status( 'on-hold' );
+same( 2, Places::left( $four, true ) );
+$by = array();
+foreach ( $wait->get_items() as $item_id => $line ) {
+	$by[ $line->get_meta( Orders::TYPE ) ] = $item_id;
+}
+wc_create_refund(
+	array(
+		'order_id'   => $wait->get_id(),
+		'amount'     => 15,
+		'line_items' => array(
+			$by[ type_id( $four, 'Adult' ) ] => array( 'qty' => 1, 'refund_total' => 10 ),
+			$by[ type_id( $four, 'Child' ) ] => array( 'qty' => 1, 'refund_total' => 5 ),
+		),
+	)
+);
+same( 'on-hold', wc_get_order( $wait->get_id() )->get_status(), 'refunded in part' );
+wc_get_order( $wait->get_id() )->update_status( 'processing' );
+same( array( 'valid', 'valid', 'cancelled', 'cancelled' ), $statuses( $wait ), 'two adult tickets; the refunded adult and the child get none' );
+same( 4, Places::left( $four, true ), 'the refunded ones\' seats are free' );
+same( array( 'booked', 2 ), array( $booking( $wait )->status, $booking( $wait )->seats ) );
+same( 1, count( $notes( $wait, 'tickets weren\'t issued, because they were refunded before the order was paid' ) ), 'noted on the order' );
+wc_get_order( $wait->get_id() )->update_status( 'completed' );
+same( array( 'valid', 'valid', 'cancelled', 'cancelled' ), $statuses( $wait ), 'completed later: the same tickets' );
+same( 1, count( $notes( $wait, 'refunded before the order was paid' ) ), 'noted once' );
+ok( ! Needs::get( $wait->get_id(), 'late' ), 'nothing to ask' );
+
+// Every ticket refunded before it's paid, though not the whole order: no tickets, and its held seats go.
+$fees = static function ( WC_Order $order, string $total ): int {
+	$fee = new WC_Order_Item_Fee();
+	$fee->set_props( array( 'name' => 'Booking fee', 'tax_status' => 'none', 'total' => $total ) );
+	$order->add_item( $fee );
+	$order->calculate_totals( false );
+	$order->save();
+	return $fee->get_id();
+};
+$all = order( $four, array( 'Child' => 2 ), 'bacs' );
+$fees( $all, '3' );
+Orders::placed( $all );
+wc_get_order( $all->get_id() )->update_status( 'on-hold' );
+same( 13.0, (float) wc_get_order( $all->get_id() )->get_total() );
+same( 2, Places::left( $four, true ) );
+wc_create_refund( array( 'order_id' => $all->get_id(), 'amount' => 10, 'line_items' => array( array_key_first( $all->get_items() ) => array( 'qty' => 2, 'refund_total' => 10 ) ) ) );
+same( 'on-hold', wc_get_order( $all->get_id() )->get_status(), 'the fee wasn\'t refunded' );
+wc_get_order( $all->get_id() )->update_status( 'processing' );
+same( array( 'cancelled', 'cancelled' ), $statuses( $all ), 'no tickets' );
+same( 4, Places::left( $four, true ), 'its seats are free' );
+same( 'cancelled', $booking( $all )->status );
+same( 1, count( $notes( $all, 'every ticket in it was refunded before the order was paid' ) ), 'noted on the order' );
+
+// A refund of an amount on a ticket line, with a fee: it didn't say how many tickets, so it asks. A fee alone doesn't.
+$feed = order( $four, array( 'Child' => 1 ) );
+$fee  = $fees( $feed, '2' );
+Orders::placed( $feed );
+wc_get_order( $feed->get_id() )->payment_complete( 'test-8' );
+same( array( 'valid' ), $statuses( $feed ) );
+wc_create_refund( array( 'order_id' => $feed->get_id(), 'amount' => 1, 'line_items' => array( $fee => array( 'qty' => 0, 'refund_total' => 1 ) ) ) );
+ok( ! Needs::get( $feed->get_id(), 'refund' ), 'only the fee: nothing to ask' );
+wc_create_refund(
+	array(
+		'order_id'   => $feed->get_id(),
+		'amount'     => 5,
+		'line_items' => array(
+			array_key_first( $feed->get_items() ) => array( 'qty' => 0, 'refund_total' => 4 ),
+			$fee                                  => array( 'qty' => 0, 'refund_total' => 1 ),
+		),
+	)
+);
+ok( (bool) Needs::get( $feed->get_id(), 'refund' ), 'an amount on its tickets: it asks' );
+has( 'was refunded $5.00', Needs::text( Needs::get( $feed->get_id(), 'refund' ) ) );
+same( array( 'valid' ), $statuses( $feed ), 'nothing cancelled without asking' );
+has( 'ashbev_said=kept', $press( $pick( $feed, array(), 'keep' ) ) );
+
+// A stale form: its ticket was cancelled meanwhile. Nothing is cancelled, so it keeps asking while there's a valid
+// ticket left to choose, and stops once there's none.
+$stale = buy( $four, array( 'Adult' => 2 ) );
+$stale->payment_complete( 'test-9' );
+wc_create_refund( array( 'order_id' => $stale->get_id(), 'amount' => 10 ) );
+ok( (bool) Needs::get( $stale->get_id(), 'refund' ) );
+[ $s1, $s2 ] = Tickets\Store::for_order( $stale->get_id() );
+Seats::cancel( array( $s1->id ) );
+has( 'ashbev_said=failed', $press( $pick( $stale, array( $s1->id ) ) ), 'nothing cancelled' );
+ok( (bool) Needs::get( $stale->get_id(), 'refund' ), 'still asking' );
+same( array( 'cancelled', 'valid' ), $statuses( $stale ) );
+Seats::cancel( array( $s2->id ) );
+same( 0, Refunds::choose( $stale->get_id(), array( $s2->id ) ) );
+ok( ! Needs::get( $stale->get_id(), 'refund' ), 'nothing left to choose: it stops asking' );
+
 remove_action( 'ashbev_booking', $listen, 10 );
 remove_filter( 'pre_wp_mail', $catch, 10 );
 remove_filter( 'wp_redirect', $redirect, 0 );
