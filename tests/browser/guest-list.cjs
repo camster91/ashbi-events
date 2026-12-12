@@ -1,5 +1,5 @@
 /**
- * The guest list, on a phone: find a guest, check them in and undo, by keyboard.
+ * The guest list, on a phone: find a guest, check them in and undo, by keyboard; and a ticket buyer, one seat at a time.
  */
 const { base, php, ok, axe, noSideways, signIn, run, shot, wipe } = require( '../browser-lib.cjs' );
 
@@ -132,5 +132,56 @@ run( async ( browser ) => {
 	await other.close();
 
 	php( 'require_once ABSPATH . "wp-admin/includes/user.php"; wp_delete_user( get_user_by( "login", "guestlist_mgr" )->ID ); global $wpdb; $wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_mail" );' );
+
+	// A ticket buyer: one check-in for each seat. The order is real; its booking and tickets are made in the tables.
+	const order = JSON.parse( php( `
+		global $wpdb;
+		$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_tickets" );
+		$id = wp_insert_post( array( "post_type" => "ashbev_event", "post_status" => "publish", "post_title" => "Spring gala" ) );
+		foreach ( array( "start" => "2035-03-09 19:00", "end" => "2035-03-09 21:00", "all_day" => "", "rule" => array( "freq" => "none" ), "join" => "tickets", "capacity" => 10, "tickets" => array( array( "id" => "a1b2c3d4", "name" => "Adult", "price" => "10", "limit" => 0 ), array( "id" => "b2c3d4e5", "name" => "Child", "price" => "5", "limit" => 0 ) ) ) as $k => $v ) { update_post_meta( $id, "_ashbev_$k", $v ); }
+		Ashbi\\Events\\Dates\\Sync::event( $id );
+		$row = Ashbi\\Events\\Dates\\Store::rows( $id )[0];
+		$o = wc_create_order();
+		$o->set_billing_email( "sam@x.test" );
+		$o->save();
+		$g = Ashbi\\Events\\Guests\\Store::add( array( "date_id" => $row->id, "event_id" => $id, "name" => "Sam Lee", "email" => "sam@x.test", "seats" => 3, "status" => "booked", "source" => "order", "order_id" => $o->get_id(), "place_utc" => Ashbi\\Events\\Guests\\Store::utc() ) );
+		$t = array_merge( Ashbi\\Events\\Tickets\\Store::add( $g->id, $o->get_id(), 1, $row->id, "a1b2c3d4", 2, "valid" ), Ashbi\\Events\\Tickets\\Store::add( $g->id, $o->get_id(), 2, $row->id, "b2c3d4e5", 1, "valid" ) );
+		echo wp_json_encode( array( "date" => $row->id, "order" => $o->get_id(), "number" => $o->get_order_number(), "tickets" => $t ) );
+	` ) );
+	const seat = ( ticket ) => php( `global $wpdb; echo $wpdb->get_var( $wpdb->prepare( "SELECT checked_utc IS NOT NULL FROM {$wpdb->prefix}ashbev_tickets WHERE id = %d", ${ Number( ticket ) } ) );` );
+	const shop = await browser.newContext( phone );
+	const desk = await shop.newPage();
+	await signIn( desk );
+	await desk.goto( `${ base }/wp-admin/admin.php?page=ashbev-guests&date=${ order.date }` );
+	const buyer = desk.locator( '.ashbev-guest', { hasText: 'sam@x.test' } );
+	ok( ( await buyer.textContent() ).includes( `Order #${ order.number }` ), 'the order' );
+	ok( ( await buyer.textContent() ).includes( '2 Adult, 1 Child' ), 'its tickets' );
+	ok( 3 === await buyer.locator( 'button[value=in_ticket]' ).count(), 'a check-in for each seat' );
+	ok( 0 === await buyer.locator( 'button[value=remove]' ).count(), 'no Remove' );
+	ok( await buyer.getByRole( 'link', { name: /Refund in WooCommerce/ } ).isVisible(), 'Refund in WooCommerce instead' );
+	ok( ( await desk.textContent( '.ashbev-guests__numbers' ) ).includes( '3 of 10 people, 0 waiting for payment, 0 checked in' ), 'the numbers' );
+	await noSideways( desk, 'ticket guest list' );
+	await axe( desk, 'ticket guest list', '.wrap' );
+	await shot( desk, 'guest-list-tickets-phone' );
+
+	// By keyboard: check in the first seat, then undo.
+	await desk.focus( '#ashbev-guest-find' );
+	ok( await tabTo( desk, 'button[value=in_ticket]' ), 'a seat\'s Check in, by Tab' );
+	const first = await desk.evaluate( () => document.activeElement.form.querySelector( '[name=ticket]' ).value );
+	ok( String( order.tickets[ 0 ] ) === first, 'the first seat first' );
+	ok( /Adult, 1 of 3/.test( await desk.evaluate( () => document.activeElement.textContent ) ), 'the button says which seat' );
+	await desk.keyboard.press( 'Enter' );
+	await desk.waitForURL( /ashbev_said=in/ );
+	ok( '1' === seat( order.tickets[ 0 ] ), 'that seat is in' );
+	ok( '0' === seat( order.tickets[ 1 ] ) && '0' === seat( order.tickets[ 2 ] ), 'the others aren\'t' );
+	ok( await desk.evaluate( ( id ) => document.activeElement.matches( 'button[value=out_ticket]' ) && id === document.activeElement.form.querySelector( '[name=ticket]' ).value, first ), 'focus is on that seat\'s Undo' );
+	ok( ( await desk.textContent( '.ashbev-guests__numbers' ) ).includes( '1 checked in' ), 'counted' );
+	await axe( desk, 'seat checked in', '.wrap' );
+	await desk.keyboard.press( 'Enter' );
+	await desk.waitForURL( /ashbev_said=out/ );
+	ok( '0' === seat( order.tickets[ 0 ] ), 'undone' );
+	ok( await desk.evaluate( ( id ) => document.activeElement.matches( 'button[value=in_ticket]' ) && id === document.activeElement.form.querySelector( '[name=ticket]' ).value, first ), 'focus is back on that seat\'s Check in' );
+	await shop.close();
+	php( `global $wpdb; $wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_tickets" ); $o = wc_get_order( ${ Number( order.order ) } ); if ( $o ) { $o->delete( true ); }` );
 	wipe();
 } );
