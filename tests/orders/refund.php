@@ -287,26 +287,42 @@ same( 4, Places::left( $four, true ), 'its seats are free' );
 same( 'cancelled', $booking( $all )->status );
 same( 1, count( $notes( $all, 'every ticket in it was refunded before the order was paid' ) ), 'noted on the order' );
 
-// A refund of an amount on a ticket line, with a fee: it didn't say how many tickets, so it asks. A fee alone doesn't.
+// A refund of an amount on a ticket line, beside a quantity of something else: it didn't say how many tickets, so
+// it asks. A fee alone doesn't.
+$mug = new WC_Product_Simple();
+$mug->set_props( array( 'name' => 'Mug', 'regular_price' => '7' ) );
+$mug->save();
 $feed = order( $four, array( 'Child' => 1 ) );
-$fee  = $fees( $feed, '2' );
+$feed->add_product( $mug, 2 );
+$fee = $fees( $feed, '2' );
 Orders::placed( $feed );
 wc_get_order( $feed->get_id() )->payment_complete( 'test-8' );
+same( 21.0, (float) wc_get_order( $feed->get_id() )->get_total() );
 same( array( 'valid' ), $statuses( $feed ) );
+$child = 0;
+$other = 0;
+foreach ( wc_get_order( $feed->get_id() )->get_items() as $item_id => $line ) {
+	if ( $line->get_meta( Orders::DATE ) ) {
+		$child = $item_id;
+	} else {
+		$other = $item_id;
+	}
+}
 wc_create_refund( array( 'order_id' => $feed->get_id(), 'amount' => 1, 'line_items' => array( $fee => array( 'qty' => 0, 'refund_total' => 1 ) ) ) );
 ok( ! Needs::get( $feed->get_id(), 'refund' ), 'only the fee: nothing to ask' );
 wc_create_refund(
 	array(
 		'order_id'   => $feed->get_id(),
-		'amount'     => 5,
+		'amount'     => 11,
 		'line_items' => array(
-			array_key_first( $feed->get_items() ) => array( 'qty' => 0, 'refund_total' => 4 ),
-			$fee                                  => array( 'qty' => 0, 'refund_total' => 1 ),
+			$child => array( 'qty' => 0, 'refund_total' => 4 ),
+			$other => array( 'qty' => 1, 'refund_total' => 7 ),
 		),
 	)
 );
 ok( (bool) Needs::get( $feed->get_id(), 'refund' ), 'an amount on its tickets: it asks' );
-has( 'was refunded $5.00', Needs::text( Needs::get( $feed->get_id(), 'refund' ) ) );
+$need = Needs::get( $feed->get_id(), 'refund' );
+has( 'was refunded $11.00', $need ? Needs::text( $need ) : '' );
 same( array( 'valid' ), $statuses( $feed ), 'nothing cancelled without asking' );
 has( 'ashbev_said=kept', $press( $pick( $feed, array(), 'keep' ) ) );
 
