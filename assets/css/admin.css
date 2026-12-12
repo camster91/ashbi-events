@@ -460,6 +460,11 @@
 	margin: 8px 0;
 }
 
+/* A link inside a guest's details, such as their order, is underlined: its colour alone isn't enough. */
+.ashbev-guest .ashbev-row__what span a {
+	text-decoration: underline;
+}
+
 .ashbev-guest__tickets {
 	display: grid;
 	flex-basis: 100%;
