@@ -184,11 +184,11 @@ GuestList::act( 'out_ticket', $t[2] );
 
 // Emails: tickets, not people, and the order.
 update_option( Message::OPTION, array( 'changed' => array( 'subject' => '', 'message' => 'For {people}.' ) ) );
-$mail = Message::make( Store::get( $sam->id ), 'changed' );
+$mail = Message::make( Store::get( $sam->id ), 'changed' ) ?? array( 'html' => '' );
 has( 'For 3 tickets.', $mail['html'] );
 has( 'Sam Lee · 3 tickets', $mail['html'] );
 has( '#987654', $mail['html'], 'names the order' );
-has( 'For 1 ticket.', Message::make( Store::get( $door->id ), 'changed' )['html'] );
+has( 'For 1 ticket.', Message::make( Store::get( $door->id ), 'changed' )['html'] ?? '' );
 delete_option( Message::OPTION );
 
 // Hand-adding to a ticket event: a free booking, checked in as a group, with Stage 2's warning when it's full.
@@ -312,11 +312,11 @@ foreach ( array( 'hpos', 'posts' ) as $kind ) {
 	same( array( 'processing', 'processing', 'pending' ), array( wc_get_order( $a->get_id() )->get_status(), wc_get_order( $b->get_id() )->get_status(), wc_get_order( $u->get_id() )->get_status() ), 'no order changed' . $k );
 	same( 0, count( wc_get_order( $a->get_id() )->get_refunds() ) + count( wc_get_order( $b->get_id() )->get_refunds() ), 'nothing refunded' );
 	same( array( 'valid', 'valid', 'valid' ), wp_list_pluck( Tickets\Store::for_order( $b->get_id() ), 'status' ), 'tickets as they were' );
-	$mail = Message::make( Store::get( $guest( $b )->id ), 'off' );
+	$mail = Message::make( Store::get( $guest( $b )->id ), 'off' ) ?? array( 'html' => '' );
 	has( '#' . $b->get_order_number(), $mail['html'], 'the cancelled email names the order' . $k );
 	has( 'Sam · 3 tickets', $mail['html'] );
 	update_option( Message::OPTION, array( 'off' => array( 'subject' => '', 'message' => '{people} for {event}.' ) ) );
-	has( '3 tickets for Gala.', Message::make( Store::get( $guest( $b )->id ), 'off' )['html'] );
+	has( '3 tickets for Gala.', Message::make( Store::get( $guest( $b )->id ), 'off' )['html'] ?? '' );
 	delete_option( Message::OPTION );
 
 	// A cancelled date with only unpaid orders: nobody to email, but the orders are still listed.

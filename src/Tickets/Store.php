@@ -134,6 +134,26 @@ final class Store {
 	}
 
 	/**
+	 * Several bookings' tickets, oldest first, by booking. A booking with none isn't there.
+	 *
+	 * @param int[] $guest_ids Bookings.
+	 * @return array<int,object[]>
+	 */
+	public static function for_guests( array $guest_ids ): array {
+		global $wpdb;
+		$guest_ids = self::ids( $guest_ids );
+		$out       = array();
+		if ( ! $guest_ids ) {
+			return $out;
+		}
+		foreach ( $wpdb->get_results( 'SELECT * FROM ' . self::table() . ' WHERE guest_id IN (' . implode( ',', $guest_ids ) . ') ORDER BY id' ) as $row ) {
+			$row                      = self::row( $row );
+			$out[ $row->guest_id ][] = $row;
+		}
+		return $out;
+	}
+
+	/**
 	 * An order's tickets, oldest first.
 	 *
 	 * @param int $order_id Order.

@@ -16,6 +16,7 @@ use Ashbi\Events\Event\Access;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Guests\Store as Guests;
 use Ashbi\Events\Mail\Queue;
+use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -24,6 +25,9 @@ defined( 'ABSPATH' ) || exit;
  * sent until they press Send. The question is theirs alone and lasts a day; more edits before they answer join it, so
  * they're asked once about all of them. What each guest is sent is worked out when Send is pressed: a date that's
  * cancelled then gets "off", any other "changed".
+ *
+ * Orders waiting for payment aren't emailed. A cancelled date also lists every order with seats on it, paid or not, to
+ * refund or cancel in WooCommerce. Nothing here refunds or changes an order.
  */
 final class Ask {
 
@@ -136,23 +140,50 @@ final class Ask {
 	}
 
 	/**
-	 * The dates in question that are still there, with who'd be emailed about each.
+	 * The dates in question that are still there, with who'd be emailed about each, and for a cancelled date its
+	 * orders. Bookings waiting for payment aren't emailed: they haven't paid, and may never.
 	 *
 	 * @param array $asking From question().
-	 * @return array<int,array{row:object,guests:int[]}> By date.
+	 * @return array<int,array{row:object,guests:int[],orders:array<int,string>}> By date.
 	 */
 	private static function dates( array $asking ): array {
 		$out = array();
 		foreach ( $asking['dates'] as $id ) {
 			$row    = Dates::get( $id );
-			$guests = $row ? array_map( static fn( object $g ): int => (int) $g->id, Guests::for_date( $id ) ) : array();
-			if ( $guests ) {
+			$guests = array();
+			foreach ( $row ? Guests::for_date( $id ) : array() as $guest ) {
+				if ( 'held' !== $guest->status ) {
+					$guests[] = (int) $guest->id;
+				}
+			}
+			$orders = $row && 'cancelled' === $row->status ? self::orders( $id ) : array();
+			if ( $guests || $orders ) {
 				$out[ $id ] = array(
 					'row'    => $row,
 					'guests' => $guests,
+					'orders' => $orders,
 				);
 			}
 		}
+		return $out;
+	}
+
+	/**
+	 * Every order with seats on a date, to refund or cancel in WooCommerce when it's cancelled: paid ones, and ones
+	 * waiting for payment, even if their hold ran out, since they can still be paid. Read from our own bookings, so it
+	 * works with WooCommerce off.
+	 *
+	 * @param int $date_id Date.
+	 * @return array<int,string> paid or unpaid, by order, oldest order first.
+	 */
+	public static function orders( int $date_id ): array {
+		$out = array();
+		foreach ( Guests::for_date( $date_id ) as $guest ) {
+			if ( $guest->order_id && in_array( $guest->status, array( 'booked', 'held' ), true ) ) {
+				$out[ $guest->order_id ] = 'booked' === $guest->status ? 'paid' : 'unpaid';
+			}
+		}
+		ksort( $out );
 		return $out;
 	}
 
@@ -170,10 +201,11 @@ final class Ask {
 		foreach ( $dates as $date ) {
 			$row   = $date['row'];
 			$list .= sprintf(
-				'<li><strong>%s</strong> · %s · %s</li>',
+				'<li><strong>%s</strong> · %s · %s%s</li>',
 				esc_html( Fields::get( $row->event_id )['name'] ),
 				esc_html( Details::when( $row ) ),
-				'cancelled' === $row->status ? esc_html__( 'Cancelled', 'ashbi-events' ) : esc_html__( 'Changed', 'ashbi-events' )
+				'cancelled' === $row->status ? esc_html__( 'Cancelled', 'ashbi-events' ) : esc_html__( 'Changed', 'ashbi-events' ),
+				$date['orders'] ? self::to_refund( $date['orders'] ) : ''
 			);
 		}
 		$button = static fn( bool $send ): string => sprintf(
@@ -185,6 +217,16 @@ final class Ask {
 			$send ? ' button-primary' : '',
 			$send ? esc_html__( 'Send', 'ashbi-events' ) : esc_html__( 'Don\'t send', 'ashbi-events' )
 		);
+		if ( ! $count ) {
+			// Only orders nobody has paid for: nobody to tell, but the orders still need sorting out.
+			return sprintf(
+				'<section class="ashbev-panel ashbev-ask" aria-labelledby="ashbev-ask-title"><h2 id="ashbev-ask-title">%s</h2><p>%s</p><ul>%s</ul><div class="ashbev-panel__do">%s</div></section>',
+				esc_html__( 'Orders to sort out', 'ashbi-events' ),
+				esc_html__( 'You cancelled a date that has orders nobody has paid for yet, so there\'s nobody to tell. Cancel them in WooCommerce, so they can\'t be paid.', 'ashbi-events' ),
+				$list,
+				str_replace( esc_html__( 'Don\'t send', 'ashbi-events' ), esc_html__( 'OK', 'ashbi-events' ), $button( false ) )
+			);
+		}
 		return sprintf(
 			'<section class="ashbev-panel ashbev-ask" aria-labelledby="ashbev-ask-title"><h2 id="ashbev-ask-title">%s</h2><p>%s</p><ul>%s</ul><div class="ashbev-panel__do">%s%s</div></section>',
 			/* translators: %d: how many guests. */
@@ -194,6 +236,21 @@ final class Ask {
 			$button( true ),
 			$button( false )
 		);
+	}
+
+	/**
+	 * "Orders to refund or cancel in WooCommerce: #11, #12, #13 (not paid)". Each links to the order for someone who
+	 * can edit orders.
+	 *
+	 * @param array<int,string> $orders From orders().
+	 */
+	private static function to_refund( array $orders ): string {
+		$each = array();
+		foreach ( $orders as $order_id => $paid ) {
+			$text   = esc_html( Shop::number( $order_id ) );
+			$each[] = Shop::link( $order_id, $text ) . ( 'paid' === $paid ? '' : ' ' . esc_html__( '(not paid)', 'ashbi-events' ) );
+		}
+		return '<br>' . esc_html__( 'Orders to refund or cancel in WooCommerce:', 'ashbi-events' ) . ' ' . implode( ', ', $each );
 	}
 
 	/**

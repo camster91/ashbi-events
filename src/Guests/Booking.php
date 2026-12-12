@@ -81,7 +81,8 @@ final class Booking {
 	}
 
 	/**
-	 * Add someone by hand, even once it's started.
+	 * Add someone by hand, even once it's started. At a ticket event it's a free booking, with no tickets, that
+	 * checks in as a group; it takes places like any other.
 	 *
 	 * @param int   $date_id Date.
 	 * @param array $who     As request().
@@ -97,7 +98,7 @@ final class Booking {
 		return self::changing(
 			$date_id,
 			static function ( object $row, array &$news ) use ( $who, $over, $send ): object {
-				if ( 'on' !== $row->status || ! Places::takes( $row->event_id ) ) {
+				if ( 'on' !== $row->status || ! Places::counted( $row->event_id ) ) {
 					return new \WP_Error( 'closed', __( 'Sign-ups for this date are closed.', 'ashbi-events' ) );
 				}
 				$first = Store::find( $row->id, $who['email'] );

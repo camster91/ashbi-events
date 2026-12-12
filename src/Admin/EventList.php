@@ -165,7 +165,7 @@ final class EventList {
 				$meta = '<strong class="ashbev-tag">' . esc_html__( 'Cancelled', 'ashbi-events' ) . '</strong> ' . $meta;
 			}
 			$buttons = sprintf( '<a class="button" href="%s">%s</a>', esc_url( $edit ), self::label( __( 'Edit', 'ashbi-events' ), $name ) );
-			if ( Places::takes( $row->event_id ) || $counts[ $row->id ]['bookings'] ) {
+			if ( Places::counted( $row->event_id ) || $counts[ $row->id ]['bookings'] ) {
 				/* translators: %d: how many bookings. */
 				$buttons .= sprintf( '<a class="button" href="%s">%s</a>', esc_url( Menu::url( GuestList::PAGE, array( 'date' => $row->id ) ) ), self::label( sprintf( __( 'Guests (%d)', 'ashbi-events' ), $counts[ $row->id ]['bookings'] ), $name ) );
 			}

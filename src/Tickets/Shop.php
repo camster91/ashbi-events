@@ -104,4 +104,31 @@ final class Shop {
 			printf( '<div class="notice notice-warning"><p>%s</p></div>', esc_html( $warning ) );
 		}
 	}
+
+	/**
+	 * An order as people know it: "#123". WooCommerce's own number for it when WooCommerce is on, which a plugin may
+	 * change; its id otherwise, so it still reads with WooCommerce off.
+	 *
+	 * @param int $order_id Order.
+	 */
+	public static function number( int $order_id ): string {
+		$order = self::ready() ? wc_get_order( $order_id ) : null;
+		return '#' . ( $order instanceof \WC_Order ? (string) $order->get_order_number() : (string) $order_id );
+	}
+
+	/**
+	 * Some HTML as a link to an order's page in WooCommerce, for someone who can edit orders. For anyone else, or with
+	 * WooCommerce off or the order gone, it stays as it is.
+	 *
+	 * @param int    $order_id Order.
+	 * @param string $html     Escaped HTML.
+	 * @param string $class    A class for the link.
+	 */
+	public static function link( int $order_id, string $html, string $class = '' ): string {
+		$order = self::ready() && current_user_can( 'edit_shop_orders' ) ? wc_get_order( $order_id ) : null;
+		if ( ! $order instanceof \WC_Order ) {
+			return $html;
+		}
+		return sprintf( '<a href="%s"%s>%s</a>', esc_url( $order->get_edit_order_url() ), '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '', $html );
+	}
 }

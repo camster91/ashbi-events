@@ -178,6 +178,34 @@ final class Store {
 	}
 
 	/**
+	 * How many seats each date has held for orders waiting to be paid, leaving out holds that have run out.
+	 *
+	 * @param int[] $date_ids Dates.
+	 * @return array<int,int>
+	 */
+	public static function paying( array $date_ids ): array {
+		global $wpdb;
+		$date_ids = array_values( array_filter( array_unique( array_map( 'intval', $date_ids ) ) ) );
+		$out      = array_fill_keys( $date_ids, 0 );
+		if ( $date_ids ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT date_id, SUM(seats) n FROM ' . self::table() . " WHERE status = 'held' AND ( until_utc IS NULL OR until_utc > %s ) AND date_id IN (" . implode( ',', $date_ids ) . ') GROUP BY date_id', self::utc() ) );
+			foreach ( $rows as $row ) {
+				$out[ (int) $row->date_id ] = (int) $row->n;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Is this booking an order's, waiting to be paid, whose hold hasn't run out?
+	 *
+	 * @param object $guest Booking.
+	 */
+	public static function paying_for( object $guest ): bool {
+		return 'held' === $guest->status && ( null === $guest->until_utc || $guest->until_utc > self::utc() );
+	}
+
+	/**
 	 * Which of an event's dates are on and have bookings.
 	 *
 	 * @param int  $event_id Event.

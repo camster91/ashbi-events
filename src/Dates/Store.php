@@ -81,7 +81,7 @@ final class Store {
 	 * Dates to show, soonest first. With 'past', the ones that have ended, latest first.
 	 *
 	 * @param array $args from and to (UTC, 'Y-m-d H:i:s'), category (slugs, comma between), search, event_id, past,
-	 *                    any_status, status (a list), guests (only dates people sign up for, or that have guests),
+	 *                    any_status, status (a list), guests (only dates people sign up for or buy tickets for, or that have guests),
 	 *                    limit, offset.
 	 * @return object[]
 	 */
@@ -159,7 +159,7 @@ final class Store {
 
 		if ( ! empty( $args['guests'] ) ) {
 			$where[] = $wpdb->prepare(
-				"(d.event_id IN (SELECT pm.post_id FROM {$wpdb->postmeta} pm WHERE pm.meta_key = %s AND pm.meta_value = 'rsvp') OR d.id IN (SELECT g.date_id FROM " . Guests::table() . " g WHERE g.status != 'cancelled'))",
+				"(d.event_id IN (SELECT pm.post_id FROM {$wpdb->postmeta} pm WHERE pm.meta_key = %s AND pm.meta_value IN ('rsvp','tickets')) OR d.id IN (SELECT g.date_id FROM " . Guests::table() . " g WHERE g.status != 'cancelled'))",
 				Fields::META . 'join'
 			);
 		}
