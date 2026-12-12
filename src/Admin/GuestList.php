@@ -178,32 +178,6 @@ final class GuestList {
 	}
 
 	/**
-	 * "2 Adult, 1 Child": the tickets that aren't cancelled, by type, in the event's order. A type removed since is
-	 * "Ticket".
-	 *
-	 * @param object[] $tickets  A booking's tickets.
-	 * @param int      $event_id Event.
-	 */
-	private static function kinds( array $tickets, int $event_id ): string {
-		$names = array();
-		foreach ( Types::get( $event_id ) as $id => $type ) {
-			$names[ (string) $id ] = $type['name'];
-		}
-		$count = array_fill_keys( array_keys( $names ), 0 );
-		foreach ( $tickets as $ticket ) {
-			if ( 'cancelled' !== $ticket->status ) {
-				$type           = isset( $names[ (string) $ticket->type ] ) ? (string) $ticket->type : '';
-				$count[ $type ] = ( $count[ $type ] ?? 0 ) + 1;
-			}
-		}
-		$parts = array();
-		foreach ( array_filter( $count ) as $type => $n ) {
-			$parts[] = $n . ' ' . ( '' === (string) $type ? __( 'Ticket', 'ashbi-events' ) : $names[ (string) $type ] );
-		}
-		return implode( ', ', $parts );
-	}
-
-	/**
 	 * Queue again every email to a date's guests that didn't send, if this person may.
 	 *
 	 * @param int $date_id Date.
@@ -302,7 +276,7 @@ final class GuestList {
 			}
 			$cells = array( $guest->name, $guest->email, (string) $guest->seats );
 			if ( $sold ) {
-				array_push( $cells, $guest->order_id ? Shop::number( $guest->order_id ) : '', self::kinds( $mine, $guest->event_id ) );
+				array_push( $cells, $guest->order_id ? Shop::number( $guest->order_id ) : '', Types::tally( $mine, $guest->event_id ) );
 			}
 			array_push(
 				$cells,
@@ -454,7 +428,7 @@ final class GuestList {
 				/* translators: %s: an order's number, such as #123. */
 				$parts[] = Shop::link( $guest->order_id, esc_html( sprintf( __( 'Order %s', 'ashbi-events' ), Shop::number( $guest->order_id ) ) ) );
 			}
-			$kinds = self::kinds( $tickets, $guest->event_id );
+			$kinds = Types::tally( $tickets, $guest->event_id );
 			if ( '' !== $kinds ) {
 				$parts[] = esc_html( $kinds );
 			}

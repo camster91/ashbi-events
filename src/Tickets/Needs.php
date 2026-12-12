@@ -176,10 +176,11 @@ final class Needs {
 	}
 
 	/**
-	 * The entries, for the top of the Events list and the guest list, or '' when there are none.
+	 * The entries, for the top of the Events list and the guest list, or '' when there are none. Not while WooCommerce
+	 * is off: every entry is about an order, so there'd be nothing to do. They're kept for when it's back.
 	 */
 	public static function panel(): string {
-		if ( ! current_user_can( Access::CAP ) ) {
+		if ( ! Shop::ready() || ! current_user_can( Access::CAP ) ) {
 			return '';
 		}
 		$items = '';

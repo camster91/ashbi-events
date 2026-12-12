@@ -181,6 +181,32 @@ final class Types {
 	}
 
 	/**
+	 * "2 Adult, 1 Child": a booking's tickets that aren't cancelled, by type, in the event's order. A type removed since
+	 * is "Ticket". Needs no WooCommerce.
+	 *
+	 * @param object[] $tickets  A booking's tickets.
+	 * @param int      $event_id Event.
+	 */
+	public static function tally( array $tickets, int $event_id ): string {
+		$names = array();
+		foreach ( self::get( $event_id ) as $id => $type ) {
+			$names[ (string) $id ] = $type['name'];
+		}
+		$count = array_fill_keys( array_keys( $names ), 0 );
+		foreach ( $tickets as $ticket ) {
+			if ( 'cancelled' !== $ticket->status ) {
+				$type           = isset( $names[ (string) $ticket->type ] ) ? (string) $ticket->type : '';
+				$count[ $type ] = ( $count[ $type ] ?? 0 ) + 1;
+			}
+		}
+		$parts = array();
+		foreach ( array_filter( $count ) as $type => $n ) {
+			$parts[] = $n . ' ' . ( '' === (string) $type ? __( 'Ticket', 'ashbi-events' ) : $names[ (string) $type ] );
+		}
+		return implode( ', ', $parts );
+	}
+
+	/**
 	 * A price as plain text in the shop's currency, without cents when there are none: "$10", "$12.50".
 	 *
 	 * @param float $price Price.

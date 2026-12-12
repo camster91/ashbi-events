@@ -12,6 +12,7 @@ namespace Ashbi\Events\Admin;
 use Ashbi\Events\Guests\Privacy;
 use Ashbi\Events\Mail\Message;
 use Ashbi\Events\Mail\Reminders;
+use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -150,6 +151,7 @@ final class Settings {
 			checked( get_option( self::OPTION ), 'yes', false ),
 			esc_html__( 'Delete all events, guests and settings too', 'ashbi-events' ),
 			esc_html__( 'Leave this off and your events and guests will be here if you come back. Your pages and photos are always kept.', 'ashbi-events' )
+			. ( Shop::ready() ? ' ' . esc_html__( 'So are your orders and ticket products in WooCommerce.', 'ashbi-events' ) : '' )
 		);
 	}
 
@@ -173,6 +175,7 @@ final class Settings {
 			esc_attr( Privacy::OPTION ),
 			$options,
 			esc_html__( 'Old guest details are deleted once a day. To give someone a copy of their bookings, or erase them, go to Tools, then Export Personal Data or Erase Personal Data.', 'ashbi-events' )
+			. ( Shop::ready() ? ' ' . esc_html__( 'Ticket buyers\' tickets go with their details. WooCommerce keeps their orders.', 'ashbi-events' ) : '' )
 		);
 	}
 

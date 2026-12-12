@@ -71,8 +71,11 @@ foreach ( array( '-1', 'abc', '1.5', '0' ) as $bad ) {
 refuses( 'Type how many people can come, or leave it blank for no limit.', array( 'capacity' => 'abc', 'tickets' => $two ) + $gala );
 ok( ! is_wp_error( Fields::check( array( 'join' => 'rsvp', 'tickets' => array( array( 'name' => '', 'price' => 'ten' ) ) ) + $gala ) ), 'not selling tickets, not checked' );
 
+// Without WooCommerce a new event can't start selling tickets (no-shop.php), so there these start from one that does.
+$fresh = static fn( array $raw ): int|WP_Error => Fields::save( Shop::ready() ? 0 : event( array( 'start' => $raw['start'], 'end' => $raw['start'], 'join' => 'tickets' ) ), $raw, 'publish' );
+
 // Saved, by id in order.
-$id    = Fields::save( 0, $gala + array( 'tickets' => $two ), 'publish' );
+$id    = $fresh( $gala + array( 'tickets' => $two ) );
 $types = array_values( Fields::get( $id )['tickets'] );
 same( array( 'Adult', '12.50', 0 ), array( $types[0]['name'], $types[0]['price'], $types[0]['limit'] ) );
 same( array( 'Child', '0', 20 ), array( $types[1]['name'], $types[1]['price'], $types[1]['limit'] ) );
@@ -119,7 +122,11 @@ ok( ! isset( Types::get( $id )['abcdef12'] ), 'an id it never gave out is not ta
 Fields::save( $id, $gala + array( 'tickets' => $two ) );
 $ids = array_keys( Types::get( $id ) );
 $copy = EventList::act( 'duplicate', $id );
-same( array( 'Adult', 'Child' ), array_column( Types::get( $copy ), 'name' ), 'copied' );
+if ( Shop::ready() ) {
+	same( array( 'Adult', 'Child' ), array_column( Types::get( $copy ), 'name' ), 'copied' );
+} else {
+	same( 'Selling tickets needs WooCommerce. Install and turn it on in Plugins, then try again.', is_wp_error( $copy ) ? $copy->get_error_message() : '', 'no copy that would sell tickets without WooCommerce' );
+}
 
 // A type sold for an upcoming date can't go, and how people join can't change.
 $row = rows( $id )[0];
@@ -148,7 +155,7 @@ same( array( $ids[0] ), array_keys( Types::get( $id ) ) );
 at( '2027-01-01 00:00' );
 
 // The form: the rows already there, plus two blank, with their ids.
-$id   = Fields::save( 0, $gala + array( 'tickets' => $two ), 'publish' );
+$id   = $fresh( $gala + array( 'tickets' => $two ) );
 $ids  = array_keys( Types::get( $id ) );
 $html = form_for( $id );
 has( 'name="ashbev[tickets][0][id]" value="' . $ids[0] . '"', $html );

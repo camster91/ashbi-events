@@ -1,7 +1,7 @@
 <?php
 /**
  * Runs when the plugin is deleted. Keeps every event unless the site ticked "Delete all events and settings too"
- * (Events → Settings). On a network, each site decides for itself.
+ * (Events → Settings). On a network, each site decides for itself. WooCommerce's orders and ticket products always stay.
  *
  * @package AshbiEvents
  */
@@ -43,6 +43,8 @@ $ashbev_clean_up = static function (): void {
 	}
 
 	\Ashbi\Events\Event\Access::remove();
+	// Tickets go with their guests. Orders and ticket products are WooCommerce's, and are never deleted.
+	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Tickets\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Mail\Queue::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Guests\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Dates\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.

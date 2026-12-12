@@ -219,6 +219,11 @@ final class Fields {
 		if ( is_wp_error( $new ) ) {
 			return $new;
 		}
+		// Tickets are sold through WooCommerce. An event that already sells them keeps that while it's off, so it can still
+		// be edited, and its sold tickets still check in.
+		if ( 'tickets' === ( $new['join'] ?? '' ) && ! Shop::ready() && ( ! $event_id || 'tickets' !== self::get( $event_id )['join'] ) ) {
+			return new \WP_Error( 'join', __( 'Selling tickets needs WooCommerce. Install and turn it on in Plugins, then try again.', 'ashbi-events' ) );
+		}
 
 		$post = array(
 			'post_type'  => Type::POST,

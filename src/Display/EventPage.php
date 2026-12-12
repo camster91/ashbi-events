@@ -97,11 +97,24 @@ final class EventPage {
 		}
 		Style::load();
 		$sign = SignUp::section( $row );
-		$buy  = Cart::section( $row );
+		$buy  = Shop::ready() ? Cart::section( $row ) : self::no_shop( $row );
 		return self::above( $row ) . $html
 			. ( '' === $sign ? '' : self::box( 'ashbev-event--signup', $sign ) )
 			. ( '' === $buy ? '' : self::box( 'ashbev-event--tickets', $buy ) )
 			. self::below( $row );
+	}
+
+	/**
+	 * For a ticket event's date while WooCommerce is off: tickets can't be bought, so say so where the form would be.
+	 * Nothing for a date that's cancelled or over, which the top of the page already says.
+	 *
+	 * @param object $row Date.
+	 */
+	private static function no_shop( object $row ): string {
+		if ( 'on' !== $row->status || self::over( $row ) || ! Places::sells( $row->event_id ) ) {
+			return '';
+		}
+		return '<section id="' . esc_attr( Cart::ID ) . '" class="ashbev-tickets"><h2>' . esc_html__( 'Tickets', 'ashbi-events' ) . '</h2><p>' . esc_html__( 'Tickets aren\'t available right now.', 'ashbi-events' ) . '</p></section>';
 	}
 
 	/**
