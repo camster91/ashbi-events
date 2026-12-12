@@ -163,15 +163,16 @@ final class Refunds {
 	}
 
 	/**
-	 * A refund that didn't say which tickets: ask the owner, if the order still has valid ones. Amounts not chosen for
-	 * yet add up.
+	 * A refund that didn't say which tickets: ask the owner, if the order still has tickets, valid or waiting for
+	 * payment. An order refunded before it's paid gets all its tickets when it's paid, and the owner chooses then.
+	 * Amounts not chosen for yet add up.
 	 *
 	 * @param \WC_Order $order  Order.
 	 * @param float     $amount How much this refund was.
 	 */
 	private static function ask( \WC_Order $order, float $amount ): void {
 		$order_id = $order->get_id();
-		if ( $order->has_status( array( 'refunded', 'cancelled' ) ) || ! in_array( 'valid', array_column( Store::for_order( $order_id ), 'status' ), true ) ) {
+		if ( $order->has_status( array( 'refunded', 'cancelled' ) ) || ! array_intersect( array( 'valid', 'held' ), array_column( Store::for_order( $order_id ), 'status' ) ) ) {
 			return;
 		}
 		$was   = Needs::get( $order_id, 'refund' );
