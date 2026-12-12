@@ -2,25 +2,9 @@
  * A ticket booking's page and each ticket's own page, on a phone: private, one readable code per seat, and checking in
  * one seat. The tickets are made straight in the tables.
  */
-const fs = require( 'node:fs' );
-const { base, php, ok, axe, noSideways, signIn, run, shot, wipe } = require( '../browser-lib.cjs' );
+const { base, php, ok, axe, noSideways, signIn, run, shot, wipe, reads } = require( '../browser-lib.cjs' );
 
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-
-/** What a code on the page says. */
-async function reads( page, code ) {
-	const picture = ( await code.screenshot() ).toString( 'base64' );
-	await page.evaluate( fs.readFileSync( require.resolve( 'jsqr/dist/jsQR.js' ), 'utf8' ) );
-	return page.evaluate( async ( data ) => {
-		const img = new Image();
-		img.src = 'data:image/png;base64,' + data;
-		await img.decode();
-		const canvas = Object.assign( document.createElement( 'canvas' ), { width: img.width, height: img.height } );
-		const ink = canvas.getContext( '2d' );
-		ink.drawImage( img, 0, 0 );
-		return window.jsQR( ink.getImageData( 0, 0, img.width, img.height ).data, img.width, img.height )?.data;
-	}, picture );
-}
 
 run( async ( browser ) => {
 	wipe();
