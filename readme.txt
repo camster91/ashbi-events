@@ -121,7 +121,7 @@ To give someone a copy of their bookings, or erase them, go to Tools, then Expor
 
 = What happens to my events if I delete the plugin? =
 
-They're kept, with their guests, unless you tick "Delete all events, guests and settings too" in Events, then Settings. Either way, orders are never deleted: WooCommerce's orders and ticket products stay.
+They're kept, with their guests, unless you tick "Delete all events, guests and settings too" in Events, then Settings. Either way, orders are never deleted: WooCommerce keeps them. Ticket products are kept but made private, so no one can buy a ticket without its date. If you install the plugin again with your events kept, they go back on sale.
 
 == External services ==
 

@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Ashbi\Events\Tickets;
 
 use Ashbi\Events\Event\Fields;
+use Ashbi\Events\Event\Type;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -69,6 +70,29 @@ final class Products {
 			delete_post_meta( $event_id, self::STUCK );
 		}
 		return $stop;
+	}
+
+	/**
+	 * Put ticket products back on sale when the plugin comes back. Deleting it made them private, so no one could buy a
+	 * ticket without its date. Each event that's still here and sells tickets is synced: its types' products go back on
+	 * sale, and those of types taken away stay private. Nothing happens without WooCommerce.
+	 */
+	public static function restore(): void {
+		global $wpdb;
+		if ( ! Shop::ready() ) {
+			return;
+		}
+		$after = 0;
+		do {
+			$events = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT CAST( m.meta_value AS UNSIGNED ) AS event FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = %s AND p.post_type = 'product' AND p.post_status = 'private' AND CAST( m.meta_value AS UNSIGNED ) > %d ORDER BY event LIMIT 100", self::EVENT, $after ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- once, when the plugin comes back.
+			foreach ( $events as $event_id ) {
+				$after = $event_id;
+				$event = get_post( $event_id );
+				if ( $event && Type::POST === $event->post_type && 'trash' !== $event->post_status && 'tickets' === Fields::get( $event_id )['join'] ) {
+					self::sync( $event_id );
+				}
+			}
+		} while ( $events );
 	}
 
 	/**

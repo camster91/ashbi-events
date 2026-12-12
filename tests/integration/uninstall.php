@@ -95,8 +95,8 @@ $after = static function () use ( &$product, &$left, &$gone, &$order, &$status )
 	if ( ! $order ) {
 		return;
 	}
-	foreach ( array( $product, $left, $gone ) as $id ) {
-		$kept = wc_get_product( $id );
+	foreach ( array( $product, $left, $gone ) as $each ) {
+		$kept = wc_get_product( $each );
 		ok( $kept instanceof WC_Product, 'ticket products are kept' );
 		same( 'private', $kept ? $kept->get_status() : '', 'but private, so no one buys a ticket without its date' );
 	}
@@ -124,8 +124,8 @@ same( false, get_option( 'ashbev_version' ), 'each site sets itself up again if 
 Install::activate();
 Install::maybe_upgrade();
 if ( $order ) {
-	foreach ( array( $product, $left ) as $id ) {
-		same( array( 'publish', 'hidden' ), array( wc_get_product( $id )->get_status(), wc_get_product( $id )->get_catalog_visibility() ), 'on sale again, hidden from the shop' );
+	foreach ( array( $product, $left ) as $each ) {
+		same( array( 'publish', 'hidden' ), array( wc_get_product( $each )->get_status(), wc_get_product( $each )->get_catalog_visibility() ), 'on sale again, hidden from the shop' );
 	}
 	same( 'private', wc_get_product( $gone )->get_status(), 'a type taken away stays private' );
 	same( $status, wc_get_order( $order )->get_status(), 'the order as it was' );

@@ -17,6 +17,11 @@ defined( 'ABSPATH' ) || exit;
 final class Install {
 
 	/**
+	 * Option, set when deleting the plugin made its ticket products private. Coming back puts them on sale again.
+	 */
+	public const RESTORE = 'ashbev_restore_products';
+
+	/**
 	 * Hook the upgrade check. It runs on every request, but costs one autoloaded option.
 	 */
 	public static function register(): void {
@@ -88,6 +93,11 @@ final class Install {
 			update_option( 'ashbev_version', ASHBEV_VERSION, true );
 		} elseif ( Event\Type::slug() !== get_option( 'ashbev_slug' ) ) {
 			self::refresh_addresses();
+		}
+		// Waits for WooCommerce, if it's off when the plugin comes back.
+		if ( get_option( self::RESTORE ) && Tickets\Shop::ready() ) {
+			Tickets\Products::restore();
+			delete_option( self::RESTORE );
 		}
 	}
 

@@ -151,7 +151,7 @@ final class Settings {
 			checked( get_option( self::OPTION ), 'yes', false ),
 			esc_html__( 'Delete all events, guests and settings too', 'ashbi-events' ),
 			esc_html__( 'Leave this off and your events and guests will be here if you come back. Your pages and photos are always kept.', 'ashbi-events' )
-			. ( Shop::ready() ? ' ' . esc_html__( 'So are your orders and ticket products in WooCommerce.', 'ashbi-events' ) : '' )
+			. ( Shop::ready() ? ' ' . esc_html__( 'WooCommerce keeps its orders. Ticket products are kept but made private, so no one can buy a ticket without its date.', 'ashbi-events' ) : '' )
 		);
 	}
 

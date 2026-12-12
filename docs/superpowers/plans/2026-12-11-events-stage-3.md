@@ -48,7 +48,7 @@ Every Global Constraint in the Stage 1 and Stage 2 plans still applies. Also:
 - **Trashing or deleting an order** frees its holds but keeps issued tickets.
 - **Hand-adding to a ticket event** makes a free booking with group check-in.
 - **Cancelling a date** asks before emailing paid ticket holders, and lists every order on it to refund or cancel.
-- **"Delete data" keeps ticket products and orders.**
+- **"Delete data" keeps ticket products and orders.** Ticket products go private on every uninstall, with or without "Delete data", so no one buys an undated ticket from an old link (owner's decision, 2026-12-12). Orders are untouched. Installed again with events kept, each still-selling event's products go back on sale; a removed type's stays private.
 - **CI installs WooCommerce in the workflow** (version per matrix row), not `.wp-env.json`; locally `wpl plugin install woocommerce --activate`.
 - **WooCommerce 9.0 minimum,** for Cameron to confirm against Ashbi Subscriptions.
 

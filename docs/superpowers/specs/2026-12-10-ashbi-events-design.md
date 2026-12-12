@@ -129,7 +129,7 @@ Every message says what to do next. Full: "This date is full. Join the waiting l
 
 ## Uninstalling
 
-Keeps everything unless the owner ticks "Delete data", like Ashbi Subscriptions. Orders are never deleted.
+Keeps everything unless the owner ticks "Delete data", like Ashbi Subscriptions. Orders are never deleted. Ticket products are kept but made private (back on sale if the plugin is installed again with its events kept).
 
 ## Testing
 
