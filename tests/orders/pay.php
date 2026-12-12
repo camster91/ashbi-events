@@ -279,7 +279,7 @@ same( array( $tight->id => 'short' ), $need['data']['dates'] ?? null, 'a "Needs 
 $said = 'More tickets were added to it after it was placed, and ' . Details::when( $tight ) . ' is full, so the extra tickets weren\'t issued. Refund them, or issue them anyway from Events → Guests.';
 same( $said, $need ? Needs::text( $need ) : '' );
 same( 1, count( array_filter( wp_list_pluck( wc_get_order_notes( array( 'order_id' => $short->get_id() ) ), 'content' ), static fn( $text ) => $said === $text ) ), 'an order note' );
-$told = array_values( array_filter( $mails, static fn( $mail ) => str_contains( (string) ( $mail['subject'] ?? '' ), 'Order #' . $short->get_order_number() ) ) );
+$told = array_values( array_filter( $mails, static fn( $mail ) => str_contains( (string) ( $mail['subject'] ?? '' ), 'Order #' . $short->get_order_number() . ' was paid' ) ) );
 same( array( get_option( 'admin_email' ) ), array_column( $told, 'to' ), 'the admin address is told, once' );
 has( 'some tickets weren\'t issued', (string) ( $told[0]['subject'] ?? '' ) );
 has( 'Issue tickets anyway', Needs::panel() );
@@ -287,7 +287,7 @@ has( 'Issue tickets anyway', Needs::panel() );
 wc_get_order( $short->get_id() )->update_status( 'completed' );
 same( array( 'valid', 'valid' ), $statuses( $short ) );
 ok( (bool) Needs::get( $short->get_id(), 'late' ), 'still waiting on the owner' );
-same( 1, count( array_filter( $mails, static fn( $mail ) => str_contains( (string) ( $mail['subject'] ?? '' ), 'Order #' . $short->get_order_number() ) ) ) );
+same( 1, count( array_filter( $mails, static fn( $mail ) => str_contains( (string) ( $mail['subject'] ?? '' ), 'Order #' . $short->get_order_number() . ' was paid' ) ) ) );
 // "Issue tickets anyway": the extra one, over capacity.
 same( 'issued', Orders::anyway( $short->get_id() ) );
 same( array( 'valid', 'valid', 'valid' ), $statuses( $short ) );

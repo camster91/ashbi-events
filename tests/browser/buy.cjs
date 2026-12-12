@@ -161,7 +161,7 @@ run( async ( browser ) => {
 	const nonce = ( await more.request.get( `${ base }/?rest_route=/wc/store/v1/cart` ) ).headers().nonce;
 	const added = await more.request.post( `${ base }/?rest_route=/wc/store/v1/cart/add-item`, { headers: { Nonce: nonce }, data: { id: product, quantity: 1 } } );
 	const said = await added.json().catch( () => ( {} ) );
-	ok( 400 === added.status() && 'ashbev_choose_date' === said.code, 'a ticket with no date is still refused ' + added.status() + ' ' + said.code );
+	ok( 400 === added.status() && String( said.message ).includes( 'Choose a date on the event' ), 'a ticket with no date is still refused ' + added.status() + ' ' + said.message );
 	now = await lines();
 	ok( 1 === now.length && 3 === now[ 0 ].quantity, 'the cart is as it was' );
 	await more.reload();
