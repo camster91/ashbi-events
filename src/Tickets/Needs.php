@@ -21,8 +21,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Orders the plugin can't settle by itself, shown at the top of the Events list and the guest list until they're dealt
- * with: "late", an order paid after its seats were let go, with no room left (or its date cancelled); and "refund", a
- * refund that didn't say which tickets. The admin address is emailed once for each order and kind. Kept in one option,
+ * with: "late", an order paid after its seats were let go, with no room left (or its date cancelled), or paid for more
+ * tickets than it held, with no room for the rest; and "refund", a refund that didn't say which tickets. The admin address is emailed once for each order and kind. Kept in one option,
  * changed under a short lock so two requests at once don't lose an entry. Reading them needs no WooCommerce.
  */
 final class Needs {
@@ -40,8 +40,8 @@ final class Needs {
 	 *
 	 * @param int    $order_id Order.
 	 * @param string $kind     late or refund.
-	 * @param array  $data     What happened. late: number (the order's number), dates (date id => full or off) and
-	 *                         some (other dates got their tickets). refund: number, total (the amounts refunded
+	 * @param array  $data     What happened. late: number (the order's number), dates (date id => full, short or
+	 *                         off: short got what it held, not the extra tickets) and some (other dates got tickets). refund: number, total (the amounts refunded
 	 *                         without saying which tickets) and amount (that total as WooCommerce shows it, as text).
 	 * @return bool Whether this is the first time: when it is, the admin address was emailed.
 	 */
@@ -144,13 +144,16 @@ final class Needs {
 		if ( 'late' !== $need['kind'] ) {
 			return '';
 		}
-		$full = array();
-		$off  = array();
+		$full  = array();
+		$short = array();
+		$off   = array();
 		foreach ( (array) ( $need['data']['dates'] ?? array() ) as $date => $what ) {
 			$row  = Dates::get( (int) $date );
 			$when = $row ? Details::when( $row ) : __( 'a date that was deleted', 'ashbi-events' );
 			if ( 'full' === $what ) {
 				$full[] = $when;
+			} elseif ( 'short' === $what ) {
+				$short[] = $when;
 			} else {
 				$off[] = $when;
 			}
@@ -167,11 +170,23 @@ final class Needs {
 				/* translators: %s: one or more dates, such as "Fri, Mar 5, 7:00 pm – 9:00 pm". */
 				: sprintf( _n( 'Paid for %s, which was cancelled.', 'Paid for %s, which were cancelled.', count( $off ), 'ashbi-events' ), wp_sprintf( '%l', $off ) );
 		}
-		$count  = count( $full ) + count( $off );
-		$says[] = empty( $need['data']['some'] )
-			? __( 'No tickets were issued.', 'ashbi-events' )
-			: _n( 'No tickets were issued for that date.', 'No tickets were issued for those dates.', $count, 'ashbi-events' );
-		$says[] = $full ? __( 'Refund the order, or issue tickets anyway from Events → Guests.', 'ashbi-events' ) : __( 'Refund the order.', 'ashbi-events' );
+		$count = count( $full ) + count( $off );
+		if ( $count ) {
+			$says[] = empty( $need['data']['some'] )
+				? __( 'No tickets were issued.', 'ashbi-events' )
+				: _n( 'No tickets were issued for that date.', 'No tickets were issued for those dates.', $count, 'ashbi-events' );
+		}
+		if ( $short ) {
+			/* translators: %s: one or more dates, such as "Fri, Mar 5, 7:00 pm – 9:00 pm". */
+			$says[] = sprintf( _n( 'More tickets were added to it after it was placed, and %s is full, so the extra tickets weren\'t issued.', 'More tickets were added to it after it was placed, and %s are full, so the extra tickets weren\'t issued.', count( $short ), 'ashbi-events' ), wp_sprintf( '%l', $short ) );
+		}
+		if ( $full ) {
+			$says[] = __( 'Refund the order, or issue tickets anyway from Events → Guests.', 'ashbi-events' );
+		} elseif ( $short ) {
+			$says[] = $off ? __( 'Refund the order, or issue the extra tickets anyway from Events → Guests.', 'ashbi-events' ) : __( 'Refund them, or issue them anyway from Events → Guests.', 'ashbi-events' );
+		} else {
+			$says[] = __( 'Refund the order.', 'ashbi-events' );
+		}
 		return implode( ' ', $says );
 	}
 
@@ -238,7 +253,7 @@ final class Needs {
 	 * @param array $need An entry.
 	 */
 	private static function anyway( array $need ): string {
-		if ( 'late' !== $need['kind'] || ! Shop::ready() || ! in_array( 'full', (array) ( $need['data']['dates'] ?? array() ), true ) ) {
+		if ( 'late' !== $need['kind'] || ! Shop::ready() || ! array_intersect( array( 'full', 'short' ), (array) ( $need['data']['dates'] ?? array() ) ) ) {
 			return '';
 		}
 		return sprintf(
@@ -324,8 +339,11 @@ final class Needs {
 			/* translators: 1: what happened and what to do. 2: a web address. */
 			$message = sprintf( __( "%1\$s\n\nSee it in Events → Guests: %2\$s", 'ashbi-events' ), $text, Menu::url( GuestList::PAGE ) );
 		} else {
-			/* translators: 1: the site's name. 2: an order number. */
-			$subject = sprintf( __( '[%1$s] Order #%2$s was paid, but no tickets were issued', 'ashbi-events' ), $site, $number );
+			$subject = array_diff( (array) ( $need['data']['dates'] ?? array() ), array( 'short' ) )
+				/* translators: 1: the site's name. 2: an order number. */
+				? sprintf( __( '[%1$s] Order #%2$s was paid, but no tickets were issued', 'ashbi-events' ), $site, $number )
+				/* translators: 1: the site's name. 2: an order number. */
+				: sprintf( __( '[%1$s] Order #%2$s was paid, but some tickets weren\'t issued', 'ashbi-events' ), $site, $number );
 			/* translators: 1: an order number. 2: what happened and what to do. 3: a web address. */
 			$message = sprintf( __( "Order #%1\$s: %2\$s\n\nSee it in Events → Guests: %3\$s", 'ashbi-events' ), $number, $text, Menu::url( GuestList::PAGE ) );
 		}

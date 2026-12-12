@@ -176,7 +176,9 @@ final class Orders {
 	/**
 	 * Paid (processing or completed): issue its tickets, once. Cash on delivery isn't paid until it's completed, so its
 	 * tickets say "Pay at the door" until then. If its seats were let go and there's no room now, or its date was
-	 * cancelled, no tickets are issued and the owner is told: on the order, in "Needs you", and by one email.
+	 * cancelled, no tickets are issued and the owner is told: on the order, in "Needs you", and by one email. If it asks
+	 * for more tickets than it held (the owner added some) and there's no room for them, it gets what it held, and the
+	 * owner is told the same way. Once its tickets are issued later, as when a seat frees, "Needs you" lets it go.
 	 *
 	 * Tickets refunded before it was paid aren't issued, and the seats they held go; if every one was, nothing is
 	 * issued and its held seats all go. An order with a refund never opens "Needs you" again: the refund dealt with it.
@@ -219,24 +221,49 @@ final class Orders {
 			/* translators: %d: how many tickets. */
 			self::note_once( $order->get_id(), sprintf( _n( '%d ticket wasn\'t issued, because it was refunded before the order was paid.', '%d tickets weren\'t issued, because they were refunded before the order was paid.', $cut, 'ashbi-events' ), $cut ) );
 		}
-		$bad = array_filter( $done, static fn( string $what ): bool => in_array( $what, array( 'full', 'off' ), true ) );
+		$bad  = array_filter( $done, static fn( string $what ): bool => in_array( $what, array( 'full', 'short', 'off' ), true ) );
+		$none = array_filter( $bad, static fn( string $what ): bool => 'short' !== $what );
 		if ( ! $bad ) {
+			self::issued( $order->get_id() );
 			return;
 		}
 		if ( $refunded ) {
-			$why = count( $bad ) < count( $done )
-				? __( 'No tickets were issued for some of its dates, because they\'re full or were cancelled.', 'ashbi-events' )
-				: __( 'No tickets were issued, because its date is full or was cancelled.', 'ashbi-events' );
+			if ( ! $none ) {
+				$why = __( 'Not all its tickets were issued, because its date is full.', 'ashbi-events' );
+			} elseif ( count( $none ) < count( $done ) ) {
+				$why = __( 'No tickets were issued for some of its dates, because they\'re full or were cancelled.', 'ashbi-events' );
+			} else {
+				$why = __( 'No tickets were issued, because its date is full or was cancelled.', 'ashbi-events' );
+			}
 			self::note_once( $order->get_id(), $why . ' ' . __( 'It has a refund, so it isn\'t listed in "Needs you".', 'ashbi-events' ) );
 			return;
 		}
 		$data = array(
 			'number' => (string) $order->get_order_number(),
 			'dates'  => $bad,
-			'some'   => count( $bad ) < count( $done ),
+			'some'   => count( $none ) < count( $done ),
 		);
 		if ( Needs::add( $order->get_id(), 'late', $data ) ) {
 			self::note( $order->get_id(), Needs::text( array( 'kind' => 'late', 'data' => $data ) ) );
+		}
+	}
+
+	/**
+	 * An order's tickets were issued, or it has them already: it's no longer late, unless one of its dates is still
+	 * short of tickets the owner has to decide about.
+	 *
+	 * @param int $order_id Order.
+	 */
+	private static function issued( int $order_id ): void {
+		$need = Needs::get( $order_id, 'late' );
+		if ( ! $need ) {
+			return;
+		}
+		$short = array_filter( (array) ( $need['data']['dates'] ?? array() ), static fn( $what ): bool => 'short' === $what );
+		if ( ! $short ) {
+			Needs::done( $order_id, 'late' );
+		} elseif ( count( $short ) < count( (array) $need['data']['dates'] ) ) {
+			Needs::add( $order_id, 'late', array( 'dates' => $short, 'some' => true ) + $need['data'] );
 		}
 	}
 

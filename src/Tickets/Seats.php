@@ -137,16 +137,18 @@ final class Seats {
 	 * An order is paid: its tickets become valid, once. A hold that hasn't run out becomes a booking. One that ran out
 	 * or was let go, or an order that never held, gets tickets only if there's still room, unless $over says to go over
 	 * capacity. A hold gets as many tickets as its lines ask for now and lets the rest go, as when some were refunded
-	 * before it was paid. A date that's gone or cancelled gets none, and its held seats are let go. What happened is
-	 * decided inside the locks from the bookings and tickets themselves, so paying twice, or from two places at once,
-	 * issues once.
+	 * before it was paid. When its lines ask for more than it held, as when the owner added a ticket to the order, the
+	 * extra ones are issued if there's room; if not, it gets what it held and the date is "short". With $over, a date
+	 * that's short gets the rest. A date that's gone or cancelled gets none, and its held seats are let go. What
+	 * happened is decided inside the locks from the bookings and tickets themselves, so paying twice, or from two places
+	 * at once, issues once.
 	 *
 	 * @param int    $order_id Order.
 	 * @param array  $lines    List of array{item:int,date:int,type:string,qty:int}. Lines with no type are skipped.
 	 * @param array  $who      name and email, from the order.
 	 * @param string $pay      '' or 'door' (pay at the door).
 	 * @param bool   $over     Issue them even if the date is full.
-	 * @return array<int,string> By date: issued, already, full or off.
+	 * @return array<int,string> By date: issued, already, full, short or off.
 	 * @throws \RuntimeException When too many people are buying at once.
 	 */
 	public static function issue( int $order_id, array $lines, array $who, string $pay = '', bool $over = false ): array {
@@ -424,60 +426,73 @@ final class Seats {
 			// A booking it had once, cancelled since (refunded, or the order cancelled), counts too: never issued again.
 			$once = array_filter( $guests, static fn( object $guest ): bool => 'cancelled' === $guest->status && null !== $guest->place_utc );
 			if ( isset( $valid[ $date ] ) || $once || in_array( 'booked', array_column( $guests, 'status' ), true ) ) {
-				$out[ $date ] = 'already';
+				$out[ $date ] = $over && ! $once ? self::top_up( $order_id, $date, $guests, $items[ $date ], $pay ) : 'already';
 				continue;
 			}
 			$held = null;
 			foreach ( $guests as $guest ) {
 				$held = 'held' === $guest->status ? $guest : $held;
 			}
-			$row  = Dates::get( $date ); // It may have changed while we waited.
-			$live = $held && ( null === $held->until_utc || $held->until_utc > $now );
+			$row = Dates::get( $date ); // It may have changed while we waited.
 			if ( ! $row || 'on' !== $row->status ) {
 				$out[ $date ] = 'off';
-			} elseif ( ! $live && ! $over && self::wrong( $row, $types, array( $order_id ) ) ) {
-				$out[ $date ] = 'full';
-			}
-			if ( isset( $out[ $date ] ) ) {
 				if ( $held ) {
 					self::drop( $held );
 				}
 				continue;
 			}
+			[ $keep, $spare, $short ] = $held ? self::trim( $held, $items[ $date ] ) : array( array(), array(), $items[ $date ] );
+			if ( $held && ! $keep ) {
+				// None of its held tickets fit its lines now: let them go, and count again as for an order that never held.
+				self::drop( $held );
+				$held  = null;
+				$short = $items[ $date ];
+			}
+			$live = $held && ( null === $held->until_utc || $held->until_utc > $now );
+			// A hold that hasn't run out has room for what it held. Anything more, or a hold that ran out, needs room now.
+			$fits = $over || ( $live && ! $short ) || ! self::wrong( $row, $types, array( $order_id ) );
+			if ( ! $fits && ! $live ) {
+				$out[ $date ] = 'full';
+				if ( $held ) {
+					self::drop( $held );
+				}
+				continue;
+			}
+			if ( ! $fits ) {
+				$short = array(); // It gets what it held. The rest is the owner's to decide.
+			}
 			$booked = array(
 				'status'    => 'booked',
 				'place_utc' => $now,
 				'until_utc' => null,
+				'seats'     => count( $keep ) + array_sum( array_column( $short, 2 ) ),
 			);
-			[ $keep, $spare ] = $held ? self::trim( $held, $items[ $date ] ) : array( array(), array() );
-			if ( $keep && Guests::update( $held->id, $booked + array( 'seats' => count( $keep ) ), array( 'status' => 'held' ) ) ) {
+			if ( $held ) {
+				if ( ! Guests::update( $held->id, $booked, array( 'status' => 'held' ) ) ) {
+					throw new \RuntimeException( 'busy' ); // Changed under us, which the lock should make impossible.
+				}
 				Store::set( $keep, 'valid', $pay );
 				Store::set( $spare, 'cancelled' ); // It held more than it gets, as when some were refunded before it was paid.
-				$news[]       = $held->id;
-				$out[ $date ] = 'issued';
-				continue;
+				$guest_id = $held->id;
+			} else {
+				$guest = Guests::add(
+					$who + $booked + array(
+						'date_id'  => $row->id,
+						'event_id' => $row->event_id,
+						'source'   => 'order',
+						'order_id' => $order_id,
+					)
+				);
+				if ( ! $guest ) {
+					throw new \RuntimeException( 'busy' );
+				}
+				$guest_id = $guest->id;
 			}
-			if ( $held ) {
-				// Changed under us, which the lock should make impossible, or none of its tickets fit: start again from nothing.
-				self::drop( $held );
+			foreach ( $short as [ $item, $type, $count ] ) {
+				Store::add( $guest_id, $order_id, $item, $row->id, $type, $count, 'valid', $pay );
 			}
-			$guest = Guests::add(
-				$who + $booked + array(
-					'date_id'  => $row->id,
-					'event_id' => $row->event_id,
-					'seats'    => array_sum( $types ),
-					'source'   => 'order',
-					'order_id' => $order_id,
-				)
-			);
-			if ( ! $guest ) {
-				throw new \RuntimeException( 'busy' );
-			}
-			foreach ( $items[ $date ] as [ $item, $type, $count ] ) {
-				Store::add( $guest->id, $order_id, $item, $row->id, $type, $count, 'valid', $pay );
-			}
-			$news[]       = $guest->id;
-			$out[ $date ] = 'issued';
+			$news[]       = $guest_id;
+			$out[ $date ] = $fits ? 'issued' : 'short';
 		}
 		// Seats it held for dates it no longer has: paid, it won't let them go by itself.
 		foreach ( array_diff_key( $mine, $want ) as $guests ) {
@@ -543,11 +558,12 @@ final class Seats {
 
 	/**
 	 * Which of a held booking's tickets to issue for its order lines: for each line, as many as it asks for, oldest
-	 * first. The rest are spare.
+	 * first. The rest are spare. A line that asks for more than it held is short of the rest.
 	 *
 	 * @param object $held  Booking.
 	 * @param array  $items Order line, type and how many.
-	 * @return array{0:int[],1:int[]} Tickets to issue, and spare ones.
+	 * @return array{0:int[],1:int[],2:array} Tickets to issue, spare ones, and the lines' tickets it didn't hold (order
+	 *                                        line, type and how many).
 	 */
 	private static function trim( object $held, array $items ): array {
 		$want = array();
@@ -567,7 +583,65 @@ final class Seats {
 				$spare[] = $ticket->id;
 			}
 		}
-		return array( $keep, $spare );
+		return array( $keep, $spare, self::lacking( $items, $want ) );
+	}
+
+	/**
+	 * "Issue tickets anyway" for a date an order has a booking on already: the tickets its lines ask for that it didn't
+	 * get, because it was paid for more than it held when the date was full. Over capacity.
+	 *
+	 * @param int      $order_id Order.
+	 * @param int      $date     Date.
+	 * @param object[] $guests   The order's bookings for it.
+	 * @param array    $items    Order line, type and how many.
+	 * @param string   $pay      '' or 'door'.
+	 * @return string issued, or already when it has them all.
+	 */
+	private static function top_up( int $order_id, int $date, array $guests, array $items, string $pay ): string {
+		$booked = null;
+		foreach ( $guests as $guest ) {
+			$booked = 'booked' === $guest->status ? $guest : $booked;
+		}
+		if ( ! $booked ) {
+			return 'already';
+		}
+		$want = array();
+		foreach ( $items as [ $item, , $count ] ) {
+			$want[ $item ] = ( $want[ $item ] ?? 0 ) + $count;
+		}
+		foreach ( Store::for_guest( $booked->id ) as $ticket ) {
+			if ( 'valid' === $ticket->status && isset( $want[ $ticket->item_id ] ) ) {
+				--$want[ $ticket->item_id ];
+			}
+		}
+		$short = self::lacking( $items, $want );
+		if ( ! $short ) {
+			return 'already';
+		}
+		foreach ( $short as [ $item, $type, $count ] ) {
+			Store::add( $booked->id, $order_id, $item, $date, $type, $count, 'valid', $pay );
+		}
+		Guests::update( $booked->id, array( 'seats' => $booked->seats + array_sum( array_column( $short, 2 ) ) ) );
+		return 'issued';
+	}
+
+	/**
+	 * What's still wanted of each order line.
+	 *
+	 * @param array          $items Order line, type and how many.
+	 * @param array<int,int> $left  Order line => how many it still wants.
+	 * @return array Order line, type and how many, for each line that still wants some.
+	 */
+	private static function lacking( array $items, array $left ): array {
+		$out = array();
+		foreach ( $items as [ $item, $type ] ) {
+			$count = $left[ $item ] ?? 0;
+			if ( $count > 0 ) {
+				$out[]         = array( $item, $type, $count );
+				$left[ $item ] = 0;
+			}
+		}
+		return $out;
 	}
 
 	/**
