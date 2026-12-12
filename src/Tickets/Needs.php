@@ -41,7 +41,8 @@ final class Needs {
 	 * @param int    $order_id Order.
 	 * @param string $kind     late or refund.
 	 * @param array  $data     What happened. late: number (the order's number), dates (date id => full or off) and
-	 *                         some (other dates got their tickets).
+	 *                         some (other dates got their tickets). refund: number, total (the amounts refunded
+	 *                         without saying which tickets) and amount (that total as WooCommerce shows it, as text).
 	 * @return bool Whether this is the first time: when it is, the admin address was emailed.
 	 */
 	public static function add( int $order_id, string $kind, array $data ): bool {
@@ -136,6 +137,10 @@ final class Needs {
 	 * @param array $need An entry.
 	 */
 	public static function text( array $need ): string {
+		if ( 'refund' === $need['kind'] ) {
+			/* translators: %s: an order number. */
+			return sprintf( self::refunded(), sprintf( __( 'Order #%s', 'ashbi-events' ), self::number( $need ) ), (string) ( $need['data']['amount'] ?? '' ) );
+		}
 		if ( 'late' !== $need['kind'] ) {
 			return '';
 		}
@@ -183,7 +188,10 @@ final class Needs {
 			if ( '' === $text ) {
 				continue;
 			}
-			$items .= sprintf( '<li><p><strong>%s</strong> %s</p>%s</li>', self::order_link( $need ), esc_html( $text ), self::anyway( $need ) );
+			$says   = 'refund' === $need['kind']
+				? sprintf( esc_html( self::refunded() ), self::order_link( $need ), esc_html( (string) ( $need['data']['amount'] ?? '' ) ) )
+				: sprintf( '<strong>%s</strong> %s', self::order_link( $need ), esc_html( $text ) );
+			$items .= sprintf( '<li><p>%s</p>%s%s</li>', $says, self::anyway( $need ), self::choosing( $need ) );
 		}
 		if ( '' === $items ) {
 			return '';
@@ -217,9 +225,8 @@ final class Needs {
 	 * @param array $need An entry.
 	 */
 	private static function order_link( array $need ): string {
-		$number = (string) ( $need['data']['number'] ?? $need['order'] );
 		/* translators: %s: an order number. */
-		$label = esc_html( sprintf( __( 'Order #%s', 'ashbi-events' ), $number ) );
+		$label = esc_html( sprintf( __( 'Order #%s', 'ashbi-events' ), self::number( $need ) ) );
 		$order = Shop::ready() && current_user_can( 'edit_shop_orders' ) ? wc_get_order( $need['order'] ) : null;
 		return $order instanceof \WC_Order ? sprintf( '<a href="%s">%s</a>', esc_url( $order->get_edit_order_url() ), $label ) : $label;
 	}
@@ -244,6 +251,61 @@ final class Needs {
 	}
 
 	/**
+	 * A box for each of a refunded order's valid tickets, to choose which the refund was for, or keep them all.
+	 *
+	 * @param array $need An entry.
+	 */
+	private static function choosing( array $need ): string {
+		if ( 'refund' !== $need['kind'] || ! Shop::ready() ) {
+			return '';
+		}
+		$boxes  = '';
+		$labels = array();
+		foreach ( Store::for_order( $need['order'] ) as $ticket ) {
+			if ( 'valid' !== $ticket->status ) {
+				continue;
+			}
+			if ( ! isset( $labels[ $ticket->guest_id ] ) ) {
+				$guest                       = Guests::get( $ticket->guest_id );
+				$labels[ $ticket->guest_id ] = $guest ? TicketPage::labels( Store::for_guest( $guest->id ), $guest->event_id ) : array();
+			}
+			$row    = Dates::get( $ticket->date_id );
+			$what   = array(
+				$labels[ $ticket->guest_id ][ $ticket->id ] ?? __( 'Ticket', 'ashbi-events' ),
+				$row ? Details::when( $row ) : '',
+				null !== $ticket->checked_utc ? __( 'Checked in', 'ashbi-events' ) : '',
+			);
+			$boxes .= sprintf( '<li><label><input type="checkbox" name="tickets[]" value="%d"> %s</label></li>', $ticket->id, esc_html( implode( ' · ', array_filter( $what ) ) ) );
+		}
+		return sprintf(
+			'<form method="post" action="%1$s"><input type="hidden" name="action" value="ashbev_choose"><input type="hidden" name="order" value="%2$d">%3$s%4$s<p class="ashbev-panel__do">%5$s<button class="button" name="do" value="keep">%6$s</button></p></form>',
+			esc_url( admin_url( 'admin-post.php' ) ),
+			$need['order'],
+			str_replace( ' id="_wpnonce"', '', wp_nonce_field( 'ashbev_choose_' . $need['order'], '_wpnonce', true, false ) ),
+			'' === $boxes ? '' : sprintf( '<fieldset><legend class="screen-reader-text">%s</legend><ul class="ashbev-needs__tickets">%s</ul></fieldset>', esc_html__( 'Tickets to cancel', 'ashbi-events' ), $boxes ),
+			'' === $boxes ? '' : sprintf( '<button class="button" name="do" value="cancel">%s</button> ', esc_html__( 'Cancel the ticked tickets', 'ashbi-events' ) ),
+			esc_html__( 'Keep them all', 'ashbi-events' )
+		);
+	}
+
+	/**
+	 * What to say about a refund that didn't say which tickets: %1$s is the order, %2$s the amount.
+	 */
+	private static function refunded(): string {
+		/* translators: 1: an order, such as "Order #123". 2: an amount, such as $10.00. */
+		return __( '%1$s was refunded %2$s but didn\'t say which tickets. Choose which to cancel.', 'ashbi-events' );
+	}
+
+	/**
+	 * An entry's order number.
+	 *
+	 * @param array $need An entry.
+	 */
+	private static function number( array $need ): string {
+		return (string) ( $need['data']['number'] ?? $need['order'] );
+	}
+
+	/**
 	 * Email the admin address about a new entry.
 	 *
 	 * @param array $need An entry.
@@ -253,15 +315,20 @@ final class Needs {
 		if ( '' === $text ) {
 			return;
 		}
-		$number = (string) ( $need['data']['number'] ?? $need['order'] );
+		$number = self::number( $need );
 		$site   = wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES );
-		wp_mail(
-			(string) get_option( 'admin_email' ),
+		if ( 'refund' === $need['kind'] ) {
 			/* translators: 1: the site's name. 2: an order number. */
-			sprintf( __( '[%1$s] Order #%2$s was paid, but no tickets were issued', 'ashbi-events' ), $site, $number ),
+			$subject = sprintf( __( '[%1$s] Order #%2$s was refunded: choose which tickets to cancel', 'ashbi-events' ), $site, $number );
+			/* translators: 1: what happened and what to do. 2: a web address. */
+			$message = sprintf( __( "%1\$s\n\nSee it in Events → Guests: %2\$s", 'ashbi-events' ), $text, Menu::url( GuestList::PAGE ) );
+		} else {
+			/* translators: 1: the site's name. 2: an order number. */
+			$subject = sprintf( __( '[%1$s] Order #%2$s was paid, but no tickets were issued', 'ashbi-events' ), $site, $number );
 			/* translators: 1: an order number. 2: what happened and what to do. 3: a web address. */
-			sprintf( __( "Order #%1\$s: %2\$s\n\nSee it in Events → Guests: %3\$s", 'ashbi-events' ), $number, $text, Menu::url( GuestList::PAGE ) )
-		);
+			$message = sprintf( __( "Order #%1\$s: %2\$s\n\nSee it in Events → Guests: %3\$s", 'ashbi-events' ), $number, $text, Menu::url( GuestList::PAGE ) );
+		}
+		wp_mail( (string) get_option( 'admin_email' ), $subject, $message );
 	}
 
 	/**

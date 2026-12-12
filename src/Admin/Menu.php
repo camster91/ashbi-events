@@ -127,6 +127,10 @@ final class Menu {
 			'not_sent'     => __( 'The email still didn\'t send. Check your site\'s email settings, or contact them another way.', 'ashbi-events' ),
 			'issued'       => __( 'Tickets issued. That date now has more people than its capacity.', 'ashbi-events' ),
 			'unpaid'       => __( 'That order isn\'t paid now, so no tickets were issued. Check it in WooCommerce.', 'ashbi-events' ),
+			'chosen'       => __( 'Those tickets are cancelled, and their seats are free again.', 'ashbi-events' ),
+			'kept'         => __( 'OK. No tickets were cancelled.', 'ashbi-events' ),
+			'pick'         => __( 'Tick the tickets to cancel first, or press "Keep them all".', 'ashbi-events' ),
+			'busy'         => __( 'Lots of people are buying tickets right now. Try again in a moment.', 'ashbi-events' ),
 			'not_needed'   => __( 'That email is out of date now, so it wasn\'t sent. For example, their booking or the date has changed since. Nothing else is needed.', 'ashbi-events' ),
 		);
 		if ( ! isset( $messages[ $said ] ) ) {
@@ -137,7 +141,7 @@ final class Menu {
 		if ( 'published' === $said && Type::POST === get_post_type( $id ) ) {
 			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( $id ) ), esc_html__( 'See it', 'ashbi-events' ) );
 		}
-		$kind = in_array( $said, array( 'none', 'failed', 'guests', 'not_sent', 'added_unsent', 'unpaid' ), true ) ? 'warning' : 'success';
+		$kind = in_array( $said, array( 'none', 'failed', 'guests', 'not_sent', 'added_unsent', 'unpaid', 'pick', 'busy' ), true ) ? 'warning' : 'success';
 		if ( 'page_live' === $said && QuickStart::page() ) {
 			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( QuickStart::page() ) ), esc_html__( 'See it', 'ashbi-events' ) );
 		}

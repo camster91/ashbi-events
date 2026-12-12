@@ -40,7 +40,6 @@ final class Orders {
 		// Before WooCommerce's own emails, which go at 10.
 		add_action( 'woocommerce_order_status_processing', array( self::class, 'paid' ), 5 );
 		add_action( 'woocommerce_order_status_completed', array( self::class, 'paid' ), 5 );
-		add_action( 'woocommerce_order_refunded', array( self::class, 'refunded' ) );
 		add_action( 'woocommerce_before_delete_order', array( Needs::class, 'forget' ) );
 		add_action( 'admin_post_ashbev_issue', array( Needs::class, 'handle' ) );
 		add_action( 'woocommerce_order_status_failed', array( self::class, 'release' ) );
@@ -191,6 +190,13 @@ final class Orders {
 			return; // No tickets in it.
 		}
 		$door = 'cod' === $order->get_payment_method() && ! $order->has_status( 'completed' );
+		if ( (float) $order->get_total_refunded() > 0 || $order->get_refunds() ) {
+			// Refunded, in part or in full: it keeps what it has and gets nothing more, and a late payment stays dealt with.
+			if ( ! $door ) {
+				Seats::settled( $order->get_id() );
+			}
+			return;
+		}
 		try {
 			$done = Seats::issue( $order->get_id(), $lines, self::who( $order ), $door ? 'door' : '' );
 		} catch ( \RuntimeException $e ) {
@@ -251,15 +257,6 @@ final class Orders {
 	}
 
 	/**
-	 * Refunded, in part or in full: the owner has dealt with a late payment.
-	 *
-	 * @param mixed $order_id Order.
-	 */
-	public static function refunded( $order_id ): void {
-		Needs::done( absint( $order_id ), 'late' );
-	}
-
-	/**
 	 * Failed, cancelled, trashed or deleted: let its held seats go. Tickets it paid for stay.
 	 *
 	 * @param mixed $order_id Order.
@@ -303,7 +300,7 @@ final class Orders {
 	 * @param int    $order_id Order.
 	 * @param string $text     What.
 	 */
-	private static function note( int $order_id, string $text ): void {
+	public static function note( int $order_id, string $text ): void {
 		$order = wc_get_order( $order_id );
 		if ( $order instanceof \WC_Order && 'trash' !== $order->get_status() ) {
 			$order->add_order_note( $text );

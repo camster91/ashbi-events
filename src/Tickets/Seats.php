@@ -19,7 +19,7 @@ use Ashbi\Events\Guests\Store as Guests;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Counts and holds seats for orders, so no seat is sold twice. Each order has one booking ("held" guest row) for each
+ * Counts, holds and cancels seats for orders, so no seat is sold twice. Each order has one booking ("held" guest row) for each
  * date, with a ticket row for each seat. Every change runs inside each of its events' locks, taken in id order so two
  * orders can't wait on each other, and reads the dates again inside them. Never calls WooCommerce: Orders turns orders
  * into plain lines for it.
@@ -209,6 +209,63 @@ final class Seats {
 	}
 
 	/**
+	 * Cancel tickets and free their seats. Each booking's seats drop to the tickets it has left, and a booking with
+	 * none left is cancelled. Tickets already cancelled stay as they are, so cancelling twice cancels once.
+	 *
+	 * @param int[] $ticket_ids Tickets.
+	 * @return int How many were cancelled.
+	 * @throws \RuntimeException When too many people are buying at once.
+	 */
+	public static function cancel( array $ticket_ids ): int {
+		$ids    = array_values( array_unique( array_filter( array_map( 'intval', $ticket_ids ) ) ) );
+		$events = array();
+		foreach ( $ids as $id ) {
+			$ticket = Store::get( $id );
+			$guest  = $ticket ? Guests::get( $ticket->guest_id ) : null;
+			if ( $guest ) {
+				$events[] = $guest->event_id;
+			}
+		}
+		return self::cancelling( $events, static fn(): array => array_filter( array_map( array( Store::class, 'get' ), $ids ) ) );
+	}
+
+	/**
+	 * Cancel all of an order's tickets, checked in or not, and free their seats.
+	 *
+	 * @param int $order_id Order.
+	 * @return int How many were cancelled.
+	 * @throws \RuntimeException When too many people are buying at once.
+	 */
+	public static function cancel_order( int $order_id ): int {
+		return self::cancelling( array_column( Guests::for_orders( array( $order_id ) ), 'event_id' ), static fn(): array => Store::for_order( $order_id ) );
+	}
+
+	/**
+	 * Cancel some of an order's valid tickets for each order line, as a refund of so many of that line says: unused
+	 * ones first, newest first, then checked-in ones if more must go. Asking for more than are left cancels what's left.
+	 *
+	 * @param int            $order_id Order.
+	 * @param array<int,int> $items    Order line => how many.
+	 * @return int How many were cancelled.
+	 * @throws \RuntimeException When too many people are buying at once.
+	 */
+	public static function cancel_items( int $order_id, array $items ): int {
+		return self::cancelling(
+			array_column( Guests::for_orders( array( $order_id ) ), 'event_id' ),
+			static function () use ( $order_id, $items ): array {
+				$valid = array_filter( Store::for_order( $order_id ), static fn( object $ticket ): bool => 'valid' === $ticket->status );
+				usort( $valid, static fn( object $a, object $b ): int => array( null !== $a->checked_utc, $b->id ) <=> array( null !== $b->checked_utc, $a->id ) );
+				$out = array();
+				foreach ( $items as $item => $count ) {
+					$line = array_filter( $valid, static fn( object $ticket ): bool => $ticket->item_id === (int) $item );
+					$out  = array_merge( $out, array_slice( array_values( $line ), 0, max( 0, (int) $count ) ) );
+				}
+				return $out;
+			}
+		);
+	}
+
+	/**
 	 * What's wrong with one order having these tickets for a date, counting again. Null when nothing is. Seats that
 	 * the given orders hold now don't count, so a buyer's own order never stands in their way.
 	 *
@@ -362,7 +419,9 @@ final class Seats {
 		$out = array();
 		foreach ( $want as $date => $types ) {
 			$guests = $mine[ $date ] ?? array();
-			if ( isset( $valid[ $date ] ) || in_array( 'booked', array_column( $guests, 'status' ), true ) ) {
+			// A booking it had once, cancelled since (refunded, or the order cancelled), counts too: never issued again.
+			$once = array_filter( $guests, static fn( object $guest ): bool => 'cancelled' === $guest->status && null !== $guest->place_utc );
+			if ( isset( $valid[ $date ] ) || $once || in_array( 'booked', array_column( $guests, 'status' ), true ) ) {
 				$out[ $date ] = 'already';
 				continue;
 			}
@@ -425,6 +484,57 @@ final class Seats {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Cancel tickets inside their events' locks: which ones is read again once the locks are had, and a ticket whose
+	 * event isn't locked is left alone. Bookings that lose every ticket are cancelled, and told about once the locks are
+	 * let go.
+	 *
+	 * @param int[]    $events Events.
+	 * @param callable $pick   Gives the tickets to cancel, read inside the locks.
+	 * @return int How many were cancelled.
+	 * @throws \RuntimeException When a lock can't be had.
+	 */
+	private static function cancelling( array $events, callable $pick ): int {
+		$events = array_values( array_unique( array_map( 'intval', $events ) ) );
+		if ( ! $events ) {
+			return 0;
+		}
+		$news  = array();
+		$count = self::under(
+			$events,
+			static function () use ( $events, $pick, &$news ): int {
+				$seats = array( 'valid', 'held' );
+				$by    = array();
+				foreach ( $pick() as $ticket ) {
+					$guest = Guests::get( $ticket->guest_id );
+					if ( $guest && in_array( $guest->event_id, $events, true ) && in_array( $ticket->status, $seats, true ) ) {
+						$by[ $guest->id ][] = $ticket->id;
+					}
+				}
+				$count = 0;
+				foreach ( $by as $guest_id => $ids ) {
+					$count += Store::set( $ids, 'cancelled' );
+					$guest  = Guests::get( $guest_id );
+					$left   = count( array_filter( Store::for_guest( $guest_id ), static fn( object $ticket ): bool => in_array( $ticket->status, $seats, true ) ) );
+					if ( $left ) {
+						Guests::update( $guest_id, array( 'seats' => $left ) );
+					} elseif ( Guests::update( $guest_id, array( 'status' => 'cancelled' ), array( 'status' => $guest->status ) ) && 'booked' === $guest->status ) {
+						$news[] = $guest_id;
+					}
+				}
+				return $count;
+			}
+		);
+		Places::forget();
+		foreach ( $news as $id ) {
+			$guest = Guests::get( $id );
+			if ( $guest ) {
+				do_action( 'ashbev_booking', $guest, 'cancelled' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- ours, explained in Booking.
+			}
+		}
+		return $count;
 	}
 
 	/**
