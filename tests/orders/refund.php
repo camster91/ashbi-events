@@ -332,7 +332,7 @@ has( 'ashbev_said=kept', $press( $pick( $feed, array(), 'keep' ) ) );
 $stale = buy( $five, array( 'Adult' => 2 ) );
 $stale->payment_complete( 'test-9' );
 wc_create_refund( array( 'order_id' => $stale->get_id(), 'amount' => 10 ) );
-ok( (bool) Needs::get( $stale->get_id(), 'refund' ) );
+ok( (bool) Needs::get( $stale->get_id(), 'refund' ), 'asked' );
 [ $s1, $s2 ] = Tickets\Store::for_order( $stale->get_id() );
 Seats::cancel( array( $s1->id ) );
 has( 'ashbev_said=failed', $press( $pick( $stale, array( $s1->id ) ) ), 'nothing cancelled' );
