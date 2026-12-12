@@ -292,7 +292,8 @@ same( 1, count( $notes( $all, 'every ticket in it was refunded before the order 
 $mug = new WC_Product_Simple();
 $mug->set_props( array( 'name' => 'Mug', 'regular_price' => '7' ) );
 $mug->save();
-$feed = order( $four, array( 'Child' => 1 ) );
+$five = tickets( 10 ); // A date of its own, so what's above can't fill it.
+$feed = order( $five, array( 'Child' => 1 ) );
 $feed->add_product( $mug, 2 );
 $fee = $fees( $feed, '2' );
 Orders::placed( $feed );
@@ -328,7 +329,7 @@ has( 'ashbev_said=kept', $press( $pick( $feed, array(), 'keep' ) ) );
 
 // A stale form: its ticket was cancelled meanwhile. Nothing is cancelled, so it keeps asking while there's a valid
 // ticket left to choose, and stops once there's none.
-$stale = buy( $four, array( 'Adult' => 2 ) );
+$stale = buy( $five, array( 'Adult' => 2 ) );
 $stale->payment_complete( 'test-9' );
 wc_create_refund( array( 'order_id' => $stale->get_id(), 'amount' => 10 ) );
 ok( (bool) Needs::get( $stale->get_id(), 'refund' ) );
