@@ -342,6 +342,21 @@ Seats::cancel( array( $s2->id ) );
 same( 0, Refunds::choose( $stale->get_id(), array( $s2->id ) ) );
 ok( ! Needs::get( $stale->get_id(), 'refund' ), 'nothing left to choose: it stops asking' );
 
+// Refunded an amount only while it waits for a cheque, then marked paid: every ticket is issued, and the owner is asked
+// which the refund was for, once.
+$early = buy( tickets( 10 ), array( 'Adult' => 3 ) );
+$early->update_status( 'on-hold' );
+$mails = array();
+wc_create_refund( array( 'order_id' => $early->get_id(), 'amount' => 10 ) );
+ok( (bool) Needs::get( $early->get_id(), 'refund' ), 'asked before it\'s paid' );
+wc_get_order( $early->get_id() )->update_status( 'processing' );
+same( array( 'valid', 'valid', 'valid' ), $statuses( $early ), 'nothing cancelled without asking' );
+same( array( 'refund' ), array_column( array_filter( Needs::all(), static fn( $need ) => $need['order'] === $early->get_id() ), 'kind' ), 'one entry' );
+same( array( get_option( 'admin_email' ) ), array_column( $ours( $mails ), 'to' ), 'the admin address is told, once' );
+same( 1, count( $notes( $early, 'Choose which to cancel' ) ), 'one note' );
+same( 'processing', wc_get_order( $early->get_id() )->get_status(), 'its status is left alone' );
+has( 'name="tickets[]" value="' . Tickets\Store::for_order( $early->get_id() )[2]->id . '"', Needs::panel(), 'a box for each ticket now' );
+
 remove_action( 'ashbev_booking', $listen, 10 );
 remove_filter( 'pre_wp_mail', $catch, 10 );
 remove_filter( 'wp_redirect', $redirect, 0 );

@@ -112,6 +112,9 @@ lacks( 'value="remove"', $mine, 'no Remove' );
 has( 'Refund in WooCommerce', $mine );
 lacks( 'Pay at the door', $mine );
 has( 'Pay at the door', $part( $html, $door->id ) );
+has( 'Cancel in WooCommerce', $part( $html, $door->id ), 'nothing was paid: cancel, not refund' );
+lacks( 'Refund in WooCommerce', $part( $html, $door->id ) );
+lacks( 'Cancel in WooCommerce', $mine );
 same( 1, substr_count( $part( $html, $door->id ), 'value="in_ticket"' ) );
 $waits = $part( $html, $pat->id );
 has( 'Waiting for payment', $waits );
@@ -216,7 +219,11 @@ ok( is_wp_error( $full ) && 'full' === $full->get_error_code(), 'full' );
 has( '10 of 10 people, 1 waiting for payment', GuestList::html( array() ) );
 
 // Cancelling the date: only paid seats are emailed; every order is listed. Without WooCommerce there's nothing to link.
-same( array( 987654 => 'paid', 987655 => 'unpaid', 987656 => 'unpaid', 987657 => 'paid' ), Ask::orders( $row->id ) );
+same( array( 987654 => 'paid', 987655 => 'unpaid', 987656 => 'unpaid', 987657 => 'door' ), Ask::orders( $row->id ), 'paid at the door is its own kind' );
+Ask::watch( $id, static fn() => Sync::locked( $id, static fn() => Dates::set_status( $row->id, 'cancelled' ) ) );
+$panel = wp_strip_all_tags( Ask::panel() );
+has( '#987654, #987655 (not paid), #987656 (not paid), #987657 (pay at the door)', $panel, 'listed as paying at the door' );
+Ask::answer( get_user_meta( 1, Ask::meta_key(), true )['key'], false );
 
 if ( ! shop() ) {
 	wp_delete_user( $manager );
@@ -260,6 +267,9 @@ foreach ( array( 'hpos', 'posts' ) as $kind ) {
 	has( 'Order #' . $paid->get_order_number(), $mine );
 	has( '<a href="' . esc_url( $paid->get_edit_order_url() ) . '">Order #' . $paid->get_order_number() . '</a>', $mine, 'linked for whoever can edit orders' . $k );
 	has( '2 Adult, 1 Child', $mine );
+	has( 'Cancel in WooCommerce', $part( $html, $guest( $cod )->id ), 'cash on delivery, not paid yet: cancel' . $k );
+	lacks( 'Refund in WooCommerce', $part( $html, $guest( $cod )->id ) );
+	has( 'Refund in WooCommerce', $mine );
 	same( 3, substr_count( $mine, 'value="in_ticket"' ), 'a button for each seat' . $k );
 	has( 'Refund in WooCommerce', $mine );
 	ok( (bool) preg_match( '~<a[^>]*href="' . preg_quote( esc_url( $paid->get_edit_order_url() ), '~' ) . '"[^>]*>Refund in WooCommerce~', $mine ), 'Refund in WooCommerce goes to the order' . $k );

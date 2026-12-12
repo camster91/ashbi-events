@@ -137,6 +137,38 @@ run( async ( browser ) => {
 	ok( cart.items?.[ 0 ]?.item_data?.some( ( d ) => d.value === gala.starts ), 'without JavaScript: the cart line has the date' );
 	await plain.context().close();
 
+	// In the Cart block, changing how many tickets: 2 to 3 works, and the line keeps its date.
+	const more = await ( await browser.newContext( phone ) ).newPage();
+	await choose( more, gala, 2 );
+	await toCart( more );
+	await more.getByText( gala.starts ).first().waitFor( { timeout: 30000 } );
+	const lines = async () => ( await ( await more.request.get( `${ base }/?rest_route=/wc/store/v1/cart` ) ).json() ).items || [];
+	await more.click( '.wc-block-components-quantity-selector__button--plus' );
+	let now = [];
+	for ( let i = 0; i < 30; i++ ) {
+		now = await lines();
+		if ( 3 === now[ 0 ]?.quantity ) {
+			break;
+		}
+		await more.waitForTimeout( 500 );
+	}
+	ok( 1 === now.length && 3 === now[ 0 ].quantity, 'the cart has 3 tickets now ' + JSON.stringify( now.map( ( i ) => i.quantity ) ) );
+	ok( now[ 0 ]?.item_data?.some( ( d ) => d.value === gala.starts ), 'the line still has its date' );
+	ok( 0 === await more.getByText( 'Choose a date on the event\'s page to buy tickets.' ).count(), 'no "Choose a date" error' );
+	ok( 3 === Number( await more.inputValue( '.wc-block-components-quantity-selector__input' ) ), 'the cart shows 3' );
+	// Adding a ticket with no date, straight through the Store API: still refused.
+	const product = Number( php( `echo Ashbi\\Events\\Tickets\\Products::of( Ashbi\\Events\\Dates\\Store::get( ${ gala.date } )->event_id, "${ gala.adult }" );` ) );
+	const nonce = ( await more.request.get( `${ base }/?rest_route=/wc/store/v1/cart` ) ).headers().nonce;
+	const added = await more.request.post( `${ base }/?rest_route=/wc/store/v1/cart/add-item`, { headers: { Nonce: nonce }, data: { id: product, quantity: 1 } } );
+	const said = await added.json().catch( () => ( {} ) );
+	ok( 400 === added.status() && 'ashbev_choose_date' === said.code, 'a ticket with no date is still refused ' + added.status() + ' ' + said.code );
+	now = await lines();
+	ok( 1 === now.length && 3 === now[ 0 ].quantity, 'the cart is as it was' );
+	await more.reload();
+	await more.getByText( gala.starts ).first().waitFor( { timeout: 30000 } );
+	ok( 3 === Number( await more.inputValue( '.wc-block-components-quantity-selector__input' ) ), 'still 3 after a reload' );
+	await more.context().close();
+
 	// The old checkout, by cheque: on hold, tickets once it's paid.
 	php( `update_option( "woocommerce_checkout_page_id", ${ shop.classic } );` );
 	try {

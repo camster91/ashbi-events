@@ -134,6 +134,36 @@ same( $event, $kept, 'a ticket event saves with WooCommerce off' );
 same( 'Spring gala!', get_the_title( $event ) );
 same( array( 'a1b2c3d4', 'c0ffee01' ), array_map( 'strval', array_keys( Types::get( $event ) ) ), 'its ticket types kept' );
 
+// Duplicating it can't work until WooCommerce is back: the owner is told why, and no copy is made.
+$before = $count();
+$copy   = EventList::act( 'duplicate', $event );
+same( array( 'shop' ), is_wp_error( $copy ) ? $copy->get_error_codes() : array(), 'refused' );
+same( $before, $count(), 'no copy' );
+add_filter(
+	'wp_redirect',
+	$redirect = static function ( $to ) {
+		throw new RuntimeException( 'redirect:' . $to );
+	},
+	0
+);
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_POST                     = array( '_wpnonce' => wp_create_nonce( 'ashbev_act' ), 'do' => 'duplicate', 'event' => (string) $event );
+$_REQUEST                  = $_POST;
+$went                      = '';
+try {
+	EventList::handle();
+} catch ( RuntimeException $e ) {
+	$went = $e->getMessage();
+}
+remove_filter( 'wp_redirect', $redirect, 0 );
+$_POST = $_REQUEST = array();
+has( 'ashbev_said=shop', $went, 'pressed' );
+same( $before, $count(), 'still no copy' );
+$_GET = array( 'ashbev_said' => 'shop' );
+has( esc_html( 'Selling tickets needs WooCommerce. Install and turn it on in Plugins, then try again.' ), Ashbi\Events\Admin\Menu::notice() );
+lacks( 'Reload this page', Ashbi\Events\Admin\Menu::notice() );
+$_GET = array();
+
 // Tickets sold before: their pages show codes and check in.
 $guest = Guests::add( array( 'date_id' => $row->id, 'event_id' => $event, 'name' => 'Sam Lee', 'email' => 'sam@x.test', 'seats' => 2, 'status' => 'booked', 'source' => 'order', 'order_id' => 4242, 'place_utc' => Guests::utc() ) );
 $ids   = array_merge( Tickets\Store::add( $guest->id, 4242, 1, $row->id, 'a1b2c3d4', 1, 'valid' ), Tickets\Store::add( $guest->id, 4242, 2, $row->id, 'c0ffee01', 1, 'valid' ) );

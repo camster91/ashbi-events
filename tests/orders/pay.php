@@ -238,6 +238,90 @@ wc_get_order( $bank->get_id() )->update_status( 'processing' );
 same( array( 'valid' ), $statuses( $bank ) );
 same( array( '' ), wp_list_pluck( Tickets\Store::for_order( $bank->get_id() ), 'pay' ) );
 same( 0, $queued( wp_list_pluck( Guests\Store::for_orders( array( $bank->get_id(), $cod->get_id() ) ), 'id' ) ), 'no "booked" emails' );
+
+// The owner adds a ticket to an order waiting for a cheque, then marks it paid: every ticket it has now is issued,
+// when there's room.
+$grow = static function ( WC_Order $order, int $count ): WC_Order {
+	$order = wc_get_order( $order->get_id() );
+	$item  = current( $order->get_items() );
+	$item->set_quantity( $count );
+	$item->save();
+	$order->calculate_totals();
+	return $order;
+};
+$wide = tickets( 5 );
+$more = buy( $wide, array( 'Adult' => 2 ) );
+$more->update_status( 'on-hold' );
+$grow( $more, 3 )->update_status( 'processing' );
+same( array( 'valid', 'valid', 'valid' ), $statuses( $more ), 'three tickets for three' );
+$booking = Guests\Store::for_orders( array( $more->get_id() ) );
+same( array( array( 'booked', 3 ) ), array_map( static fn( $g ) => array( $g->status, $g->seats ), $booking ), 'one booking, three seats' );
+same( 2, Places::left( $wide, true ) );
+ok( ! Needs::get( $more->get_id(), 'late' ), 'nothing to ask' );
+// A hold that ran out, then one more ticket added: both are issued, since there's room.
+$lapse = buy( $wide, array( 'Child' => 1 ) );
+at( $later( 61 ) );
+$grow( $lapse, 2 )->payment_complete( 'test-8' );
+same( array( 'valid', 'valid' ), $statuses( $lapse ), 'two tickets for two' );
+same( 0, Places::left( $wide, true ) );
+
+// The same on a date with no room for the extra ticket: the two it held are issued, and the owner is told.
+$tight = tickets( 2 );
+$short = buy( $tight, array( 'Adult' => 2 ) );
+$short->update_status( 'on-hold' );
+$mails = array();
+$grow( $short, 3 )->update_status( 'processing' );
+same( array( 'valid', 'valid' ), $statuses( $short ), 'the two it held' );
+same( 0, Places::left( $tight, true ) );
+same( 2, Guests\Store::for_orders( array( $short->get_id() ) )[0]->seats, 'not over capacity' );
+$need = Needs::get( $short->get_id(), 'late' );
+same( array( $tight->id => 'short' ), $need['data']['dates'] ?? null, 'a "Needs you" entry' );
+$said = 'More tickets were added to it after it was placed, and ' . Details::when( $tight ) . ' is full, so the extra tickets weren\'t issued. Refund them, or issue them anyway from Events → Guests.';
+same( $said, $need ? Needs::text( $need ) : '' );
+same( 1, count( array_filter( wp_list_pluck( wc_get_order_notes( array( 'order_id' => $short->get_id() ) ), 'content' ), static fn( $text ) => $said === $text ) ), 'an order note' );
+$told = array_values( array_filter( $mails, static fn( $mail ) => str_contains( (string) ( $mail['subject'] ?? '' ), 'Order #' . $short->get_order_number() ) ) );
+same( array( get_option( 'admin_email' ) ), array_column( $told, 'to' ), 'the admin address is told, once' );
+has( 'some tickets weren\'t issued', (string) ( $told[0]['subject'] ?? '' ) );
+has( 'Issue tickets anyway', Needs::panel() );
+// Completed later: still the same, told once.
+wc_get_order( $short->get_id() )->update_status( 'completed' );
+same( array( 'valid', 'valid' ), $statuses( $short ) );
+ok( (bool) Needs::get( $short->get_id(), 'late' ), 'still waiting on the owner' );
+same( 1, count( array_filter( $mails, static fn( $mail ) => str_contains( (string) ( $mail['subject'] ?? '' ), 'Order #' . $short->get_order_number() ) ) ) );
+// "Issue tickets anyway": the extra one, over capacity.
+same( 'issued', Orders::anyway( $short->get_id() ) );
+same( array( 'valid', 'valid', 'valid' ), $statuses( $short ) );
+same( 3, Guests\Store::for_orders( array( $short->get_id() ) )[0]->seats );
+ok( ! Needs::get( $short->get_id(), 'late' ), 'cleared' );
+same( 'failed', Orders::anyway( $short->get_id() ), 'pressed again: nothing to do' );
+same( 3, count( $statuses( $short ) ), 'still three' );
+
+// A hold whose tickets no longer match the order's lines, as when the owner swapped a line for a new one, paid on a
+// date with no room: no tickets, never over capacity.
+$swap_on = tickets( 2 );
+$swap    = buy( $swap_on, array( 'Adult' => 1 ) );
+buy( $swap_on, array( 'Child' => 1 ) )->payment_complete( 'test-9' );
+$swap = wc_get_order( $swap->get_id() );
+$swap->remove_item( array_key_first( $swap->get_items() ) );
+line( $swap, $swap_on, 'Adult', 2 );
+$swap->calculate_totals();
+$swap->payment_complete( 'test-10' );
+same( array(), array_values( array_filter( $statuses( $swap ), static fn( $s ) => 'cancelled' !== $s ) ), 'no tickets' );
+same( 1, Places::left( $swap_on, true ), 'never over capacity' );
+same( array( $swap_on->id => 'full' ), Needs::get( $swap->get_id(), 'late' )['data']['dates'] ?? null, 'the owner is told' );
+
+// Paid late into a full date, then a seat frees and it's completed: its tickets are issued, and "Needs you" lets it go.
+$again = tickets( 1 );
+$slow2 = buy( $again, array( 'Adult' => 1 ) );
+at( $later( 61 ) );
+$taker = buy( $again, array( 'Adult' => 1 ) );
+$taker->payment_complete( 'test-11' );
+$slow2->payment_complete( 'test-12' );
+ok( (bool) Needs::get( $slow2->get_id(), 'late' ), 'late' );
+wc_get_order( $taker->get_id() )->update_status( 'cancelled' );
+wc_get_order( $slow2->get_id() )->update_status( 'completed' );
+same( array( 'cancelled', 'valid' ), $statuses( $slow2 ), 'issued once there was room' );
+ok( ! Needs::get( $slow2->get_id(), 'late' ), 'no longer waiting on the owner' );
 at( null );
 
 remove_filter( 'pre_wp_mail', $catch, 10 );

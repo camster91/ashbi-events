@@ -222,6 +222,19 @@ if ( Tickets\Shop::ready() ) {
 	$plain = (string) ob_get_clean();
 	has( BookingPage::url( $booked ), $plain, 'plain text has the address' );
 	lacks( '<', $plain );
+	// An apostrophe in the event's name reads as one in plain text.
+	global $wpdb;
+	$wpdb->update( $wpdb->posts, array( 'post_title' => 'St. Mary\'s Gala' ), array( 'ID' => $sold->event_id ) );
+	clean_post_cache( $sold->event_id );
+	ob_start();
+	Tickets\Receipt::email( $o, false, true );
+	$plain = (string) ob_get_clean();
+	has( 'St. Mary\'s Gala, ', $plain, 'the name as it is' );
+	lacks( '&#', $plain, 'no HTML entities' );
+	lacks( '&amp;', $plain );
+	has( BookingPage::url( $booked ), $plain );
+	$wpdb->update( $wpdb->posts, array( 'post_title' => 'Gala' ), array( 'ID' => $sold->event_id ) );
+	clean_post_cache( $sold->event_id );
 
 	// The completed email, as plain text.
 	$completed             = WC()->mailer()->emails['WC_Email_Customer_Completed_Order'];
