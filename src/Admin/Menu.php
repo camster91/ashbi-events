@@ -111,6 +111,7 @@ final class Menu {
 			'match'        => __( 'Event pages have your design now.', 'ashbi-events' ),
 			'guests'       => __( 'People have signed up for that event. Cancel its upcoming dates first.', 'ashbi-events' ),
 			'none'         => __( 'Pick at least one event first.', 'ashbi-events' ),
+			'shop'         => __( 'Selling tickets needs WooCommerce. Install and turn it on in Plugins, then try again.', 'ashbi-events' ),
 			'emailed'      => __( 'Emails are on their way to your guests. They go out a few at a time.', 'ashbi-events' ),
 			'quiet'        => __( 'OK. Nobody was emailed.', 'ashbi-events' ),
 			'answered'     => __( 'Nothing more was sent. That question was already answered.', 'ashbi-events' ),
@@ -141,7 +142,7 @@ final class Menu {
 		if ( 'published' === $said && Type::POST === get_post_type( $id ) ) {
 			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( $id ) ), esc_html__( 'See it', 'ashbi-events' ) );
 		}
-		$kind = in_array( $said, array( 'none', 'failed', 'guests', 'not_sent', 'added_unsent', 'unpaid', 'pick', 'busy' ), true ) ? 'warning' : 'success';
+		$kind = in_array( $said, array( 'none', 'failed', 'guests', 'shop', 'not_sent', 'added_unsent', 'unpaid', 'pick', 'busy' ), true ) ? 'warning' : 'success';
 		if ( 'page_live' === $said && QuickStart::page() ) {
 			$link = sprintf( ' <a href="%s">%s</a>', esc_url( (string) get_permalink( QuickStart::page() ) ), esc_html__( 'See it', 'ashbi-events' ) );
 		}

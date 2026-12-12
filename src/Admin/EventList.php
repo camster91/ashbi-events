@@ -19,6 +19,7 @@ use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
 use Ashbi\Events\Tickets\Needs;
+use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -320,7 +321,7 @@ final class EventList {
 		foreach ( $ids as $id ) {
 			$got = self::act( $does, $id );
 			if ( is_wp_error( $got ) ) {
-				$said = 'guests' === $got->get_error_code() ? 'guests' : 'failed';
+				$said = in_array( $got->get_error_code(), array( 'guests', 'shop' ), true ) ? $got->get_error_code() : 'failed';
 				break;
 			}
 		}
@@ -396,13 +397,16 @@ final class EventList {
 	}
 
 	/**
-	 * Copy an event, as a draft.
+	 * Copy an event, as a draft. Not a ticket event while WooCommerce is off.
 	 *
 	 * @param int $id Event.
 	 * @return int|\WP_Error The copy.
 	 */
 	private static function duplicate( int $id ): int|\WP_Error {
 		$event = Fields::get( $id );
+		if ( 'tickets' === $event['join'] && ! Shop::ready() ) {
+			return new \WP_Error( 'shop' ); // A new event can't sell tickets without WooCommerce: say why, not "try again".
+		}
 		/* translators: %s: event name. */
 		return Fields::save( 0, array( 'name' => sprintf( __( '%s (copy)', 'ashbi-events' ), $event['name'] ) ) + $event );
 	}
