@@ -16,8 +16,9 @@ foreach ( array( '== Description ==', '== Installation ==', '== Frequently Asked
 foreach ( array( 'RSVP', 'waiting list', 'reminder', 'guest list', 'CSV', 'check in', 'QR code', 'export', 'erase', '12 months', '10 minutes' ) as $word ) {
 	ok( false !== stripos( $readme, $word ), "says $word" );
 }
-// Tickets: through WooCommerce, which is optional, from 9.0; it keeps the orders, and we never move money.
-foreach ( array( 'Sell tickets', 'WooCommerce 9.0', 'optional', 'Pay at the door', 'refund', 'WooCommerce keeps', 'orders are never deleted' ) as $word ) {
+// Tickets: through WooCommerce, which is optional, from 9.0; it keeps the orders, and we never move money. Deleting the
+// plugin makes its ticket products private.
+foreach ( array( 'Sell tickets', 'WooCommerce 9.0', 'optional', 'Pay at the door', 'refund', 'WooCommerce keeps', 'orders are never deleted', 'made private' ) as $word ) {
 	ok( false !== stripos( $readme, $word ), "says $word" );
 }
 foreach ( array( 'stripe', 'paypal', 'aren\'t in yet', 'requires woocommerce', 'needs woocommerce to work' ) as $word ) {

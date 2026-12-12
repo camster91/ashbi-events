@@ -79,7 +79,34 @@ if ( Tickets\Shop::ready() ) {
 	$order  = $paid->get_id();
 	$status = wc_get_order( $order )->get_status();
 	same( 2, count( Tickets\Store::for_order( $order ) ) );
+	// Another ticket event, with an unsold type taken away: its product is already private.
+	$gala = array( 'name' => 'Gala', 'start' => '2035-01-20 19:00', 'join' => 'tickets', 'capacity' => '10' );
+	$two  = array( array( 'name' => 'Adult', 'price' => '10', 'limit' => '' ), array( 'name' => 'Child', 'price' => '5', 'limit' => '' ) );
+	$more = Ashbi\Events\Event\Fields::save( 0, $gala + array( 'tickets' => $two ), 'publish' );
+	$kept = array_keys( Tickets\Types::get( $more ) );
+	$left = Tickets\Products::of( $more, $kept[0] );
+	$gone = Tickets\Products::of( $more, $kept[1] );
+	Ashbi\Events\Event\Fields::save( $more, $gala + array( 'tickets' => array( $two[0] ) ) );
+	same( array( 'publish', 'publish', 'private' ), array( get_post_status( $product ), get_post_status( $left ), get_post_status( $gone ) ) );
 }
+
+/** The ticket products, and the order, as deleting the plugin leaves them: products kept but private, the order as it was. */
+$after = static function () use ( &$product, &$left, &$gone, &$order, &$status ): void {
+	if ( ! $order ) {
+		return;
+	}
+	foreach ( array( $product, $left, $gone ) as $id ) {
+		$kept = wc_get_product( $id );
+		ok( $kept instanceof WC_Product, 'ticket products are kept' );
+		same( 'private', $kept ? $kept->get_status() : '', 'but private, so no one buys a ticket without its date' );
+	}
+	same( 'Gala: Adult', wc_get_product( $product )->get_name() );
+	$was = wc_get_order( $order );
+	ok( $was instanceof WC_Order, 'orders are never deleted' );
+	same( $status, $was ? $was->get_status() : '', 'as they were' );
+	same( 2, $was ? array_sum( array_map( static fn( $item ) => $item->get_quantity(), $was->get_items() ) ) : 0, 'with their lines' );
+	same( array(), wc_get_orders( array( 'type' => 'shop_order_refund', 'parent' => $order, 'return' => 'ids' ) ), 'nothing refunded' );
+};
 
 // Only the jobs go, unless the box is ticked.
 delete_option( 'ashbev_delete_data' );
@@ -90,11 +117,24 @@ ok( $table( Guests::table() ) && $table( Queue::table() ), 'guest and email tabl
 ok( null !== Guests::get( $guest->id ), 'guests stay' );
 ok( $table( Tickets\Store::table() ) && null !== Tickets\Store::get( $sold[0] ), 'tickets stay' );
 same( array( 'me@x.test', 'no', '6' ), array( get_option( 'ashbev_emails' )['reply_to'], get_option( 'ashbev_remind' ), get_option( Privacy::OPTION ) ), 'settings stay' );
+$after();
+
+// Installed again with everything kept: ticket events sell again without saving each one. A type taken away stays off sale.
+same( false, get_option( 'ashbev_version' ), 'each site sets itself up again if the plugin comes back' );
+Install::activate();
+Install::maybe_upgrade();
+if ( $order ) {
+	foreach ( array( $product, $left ) as $id ) {
+		same( array( 'publish', 'hidden' ), array( wc_get_product( $id )->get_status(), wc_get_product( $id )->get_catalog_visibility() ), 'on sale again, hidden from the shop' );
+	}
+	same( 'private', wc_get_product( $gone )->get_status(), 'a type taken away stays private' );
+	same( $status, wc_get_order( $order )->get_status(), 'the order as it was' );
+}
 
 // The box.
 has( 'ashbev_delete_data', Settings::html() );
 if ( Tickets\Shop::ready() ) {
-	has( 'WooCommerce', Settings::html(), 'says WooCommerce\'s products and orders are kept' );
+	has( 'WooCommerce keeps its orders. Ticket products are kept but made private', Settings::html(), 'says WooCommerce\'s orders are kept, and ticket products kept but private' );
 } else {
 	lacks( 'WooCommerce', Settings::html(), 'no shop, nothing said about one' );
 }
@@ -115,16 +155,7 @@ same( false, $table() );
 same( false, $table( Guests::table() ), 'guests table gone' );
 same( false, $table( Queue::table() ), 'email table gone' );
 same( false, $table( Tickets\Store::table() ), 'tickets table gone' );
-if ( $order ) {
-	$product = wc_get_product( $product );
-	ok( $product instanceof WC_Product, 'ticket products stay: they\'re WooCommerce\'s' );
-	same( 'Gala: Adult', $product ? $product->get_name() : '' );
-	$kept = wc_get_order( $order );
-	ok( $kept instanceof WC_Order, 'orders are never deleted' );
-	same( $status, $kept ? $kept->get_status() : '', 'as they were' );
-	same( 2, $kept ? array_sum( array_map( static fn( $item ) => $item->get_quantity(), $kept->get_items() ) ) : 0, 'with their lines' );
-	same( array(), wc_get_orders( array( 'type' => 'shop_order_refund', 'parent' => $order, 'return' => 'ids' ) ), 'nothing refunded' );
-}
+$after();
 same( false, get_transient( 'ashbev_from_test' ), 'short-lived notes too' );
 same( null, get_role( 'ashbev_manager' ) );
 same( false, get_role( 'administrator' )->has_cap( 'edit_ashbev_events' ) );
@@ -139,6 +170,7 @@ if ( false !== $classic ) {
 	update_option( 'ashbev_test_classic_checkout', $classic );
 }
 if ( $order ) {
+	same( array( 'private', 'private' ), array( get_post_status( $product ), get_post_status( $left ) ), 'their events are gone: ticket products stay private' );
 	wc_get_order( $order )->delete( true );
 }
 same( array( Sync::HOOK, Reminders::HOOK, Privacy::HOOK ), $none(), 'jobs back' );
