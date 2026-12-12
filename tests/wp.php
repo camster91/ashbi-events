@@ -61,6 +61,18 @@ function shop(): bool {
 	return $ready;
 }
 
+/**
+ * Is WooCommerce off? A test of life without it starts with `if ( ! no_shop() ) { done(); return; }`, which passes as
+ * skipped where WooCommerce is on.
+ */
+function no_shop(): bool {
+	$off = ! Ashbi\Events\Tickets\Shop::ready();
+	if ( ! $off ) {
+		$GLOBALS['ashbev_t']['skip'] = true;
+	}
+	return $off;
+}
+
 /** Keep WooCommerce orders in its own tables ('hpos') or as posts ('posts'). Only with no orders. */
 function storage( string $kind ): void {
 	update_option( 'woocommerce_custom_orders_table_data_sync_enabled', 'no' );

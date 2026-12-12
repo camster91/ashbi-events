@@ -10,6 +10,7 @@ use Ashbi\Events\Guests\Booking;
 use Ashbi\Events\Guests\Privacy;
 use Ashbi\Events\Guests\Store;
 use Ashbi\Events\Install;
+use Ashbi\Events\Tickets;
 
 global $wpdb;
 fresh();
@@ -206,6 +207,85 @@ ok( (bool) $sent, 'a calendar file went' );
 foreach ( $sent as $path ) {
 	ok( (bool) preg_match( '~^' . preg_quote( $tmp, '~' ) . 'ashbev-[0-9a-f]{16}/event\.ics$~', $path ), 'ours, by name' );
 	ok( ! file_exists( $path ), 'and gone once sent' );
+}
+
+// Ticket buyers, straight in the tables (with or without WooCommerce): the export has their tickets and order number,
+// erasing takes their tickets and leaves the order to WooCommerce, and the clean-up takes tickets with their guests.
+fresh();
+at( '2035-01-08 12:00' );
+$gala  = event(
+	array(
+		'start'    => '2035-01-10 19:00',
+		'end'      => '2035-01-10 21:00',
+		'join'     => 'tickets',
+		'capacity' => 10,
+		'tickets'  => array(
+			array( 'id' => 'a1b2c3d4', 'name' => 'Adult', 'price' => '10', 'limit' => 0 ),
+			array( 'id' => 'b2c3d4e5', 'name' => 'Child', 'price' => '5', 'limit' => 0 ),
+		),
+	),
+	array( 'post_title' => 'Gala' )
+);
+$grow  = rows( $gala )[0];
+$buyer = Store::add( array( 'date_id' => $grow->id, 'event_id' => $gala, 'name' => 'Tia', 'email' => 'tix@x.test', 'seats' => 3, 'status' => 'booked', 'source' => 'order', 'order_id' => 987654, 'place_utc' => Store::utc() ) );
+$sold  = array_merge( Tickets\Store::add( $buyer->id, 987654, 1, $grow->id, 'a1b2c3d4', 2, 'valid' ), Tickets\Store::add( $buyer->id, 987654, 2, $grow->id, 'b2c3d4e5', 1, 'valid' ) );
+$waits = Store::add( array( 'date_id' => $grow->id, 'event_id' => $gala, 'name' => 'Tia', 'email' => 'tix@x.test', 'seats' => 1, 'status' => 'held', 'source' => 'order', 'order_id' => 987655, 'until_utc' => '2035-01-08 13:00:00' ) );
+$held  = Tickets\Store::add( $waits->id, 987655, 3, $grow->id, 'b2c3d4e5', 1 );
+$out   = $export( 'tix@x.test', 1 );
+same( 2, count( $out['data'] ) );
+$flat  = wp_json_encode( $out['data'] );
+$names = array_column( $out['data'][0]['data'], 'name' );
+ok( in_array( 'Order', $names, true ) && in_array( 'Tickets', $names, true ), 'export has Order and Tickets' );
+has( '#987654', $flat, 'the order number' );
+has( '2 Adult, 1 Child', $flat, 'what they bought' );
+has( '#987655', $flat );
+has( 'Waiting for payment', $flat );
+foreach ( array_map( array( Tickets\Store::class, 'get' ), $sold ) as $ticket ) {
+	lacks( $ticket->token, $flat, 'no ticket\'s private link' );
+}
+$out = $erase( 'tix@x.test', 1 );
+same( array( true, false, true ), array( $out['items_removed'], $out['items_retained'], $out['done'] ) );
+same( array(), array_merge( Tickets\Store::for_guest( $buyer->id ), Tickets\Store::for_guest( $waits->id ) ), 'their tickets go' );
+same( null, Tickets\Store::get( $held[0] ) );
+has( 'WooCommerce', implode( ' ', $out['messages'] ), 'says the orders stay with WooCommerce' );
+same( array(), $erase( 'nobody@x.test', 1 )['messages'], 'nothing said when there were no orders' );
+
+// The clean-up takes tickets with their guests.
+$buyer = Store::add( array( 'date_id' => $grow->id, 'event_id' => $gala, 'name' => 'Tia', 'email' => 'tix@x.test', 'seats' => 1, 'status' => 'booked', 'source' => 'order', 'order_id' => 987656, 'place_utc' => Store::utc() ) );
+$sold  = Tickets\Store::add( $buyer->id, 987656, 1, $grow->id, 'a1b2c3d4', 1, 'valid' );
+at( '2036-01-10 21:01' );
+same( 1, Privacy::tidy() );
+same( null, Store::get( $buyer->id ) );
+same( null, Tickets\Store::get( $sold[0] ), 'its ticket went with it' );
+same( '0', $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Tickets\Store::table() ), 'no tickets left behind' );
+at( null );
+
+// With WooCommerce: a real order stays as it was.
+if ( Tickets\Shop::ready() ) {
+	fresh();
+	$real  = tickets( 5 );
+	$order = buy( $real, array( 'Adult' => 2, 'Child' => 1 ) );
+	$order->payment_complete( 'privacy-1' );
+	$order  = wc_get_order( $order->get_id() );
+	$status = $order->get_status();
+	same( 3, count( Tickets\Store::for_order( $order->get_id() ) ) );
+	$flat = wp_json_encode( $export( 'sam@x.test', 1 )['data'] );
+	has( wp_json_encode( Tickets\Shop::number( $order->get_id() ) ), $flat, 'the order\'s own number' );
+	has( '2 Adult, 1 Child', $flat );
+	$out = $erase( 'sam@x.test', 1 );
+	same( true, $out['items_removed'] );
+	has( 'WooCommerce', implode( ' ', $out['messages'] ) );
+	same( array(), Tickets\Store::for_order( $order->get_id() ), 'tickets gone' );
+	same( array(), Store::for_orders( array( $order->get_id() ) ), 'booking gone' );
+	$again = wc_get_order( $order->get_id() );
+	ok( $again instanceof WC_Order, 'the order stays' );
+	same( $status, $again ? $again->get_status() : '', 'as it was' );
+	same( 'sam@x.test', $again ? $again->get_billing_email() : '', 'WooCommerce decides about its own details' );
+	same( array(), wc_get_orders( array( 'type' => 'shop_order_refund', 'parent' => $order->get_id(), 'return' => 'ids' ) ), 'nothing refunded' );
+	has( 'WooCommerce keeps', Privacy::policy_text(), 'the policy says WooCommerce keeps orders' );
+	fresh();
+} else {
+	lacks( 'WooCommerce', Privacy::policy_text(), 'no shop, nothing said about one' );
 }
 
 // The setting.
