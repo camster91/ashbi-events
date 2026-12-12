@@ -177,37 +177,41 @@ run( async ( browser ) => {
 	await shot( staff, 'buy-guest-list-phone' );
 	await staff.context().close();
 
-	// The last seat: two people at the checkout, and the second to place the order loses it.
+	// The last seat: two people at the checkout, and the second to place the order loses it. Cash on delivery, so the
+	// winner's order is processing, which WooCommerce counts as paid: a loser's order that got placed or paid would show.
 	const last = event( 'Last seat', 1 );
 	const [ first, second ] = await Promise.all( [ 0, 1 ].map( async () => ( await browser.newContext( phone ) ).newPage() ) );
 	for ( const page of [ first, second ] ) {
 		await choose( page, last, 1 );
 		await toCart( page );
 		await page.click( '.wc-block-cart__submit-button' );
-		await checkout( page, 'block', 'cheque', false );
+		await checkout( page, 'block', 'cod', false );
 	}
 	await placeOrder( first, 'block' );
 	await first.waitForURL( /order-received/, { timeout: 30000 } );
 	const winner = orderOf( first );
 	await placeOrder( second, 'block' );
-	await second.getByText( 'Someone just took the last spot.' ).first().waitFor( { timeout: 30000 } );
+	await second.getByText( 'Someone just took the last spot.', { exact: true } ).first().waitFor( { timeout: 30000 } );
 	ok( true, 'the second sees "Someone just took the last spot."' );
 	ok( ! /order-received/.test( second.url() ), 'and stays at the checkout' );
 	await noSideways( second, 'lost the race' );
 	await shot( second, 'buy-last-spot-phone' );
 	const after = JSON.parse( php( `
 		global $wpdb;
-		$paid = 0; $orders = array();
-		foreach ( wc_get_orders( array( "limit" => -1, "status" => "any" ) ) as $o ) {
+		$paid = array(); $orders = array();
+		foreach ( wc_get_orders( array( "limit" => -1, "status" => array_merge( array_keys( wc_get_order_statuses() ), array( "checkout-draft", "wc-checkout-draft" ) ) ) ) as $o ) {
 			foreach ( Ashbi\\Events\\Tickets\\Orders::lines( $o ) as $l ) {
-				if ( ${ last.date } === $l["date"] ) { $orders[ $o->get_id() ] = $o->get_status(); $paid += $o->is_paid() ? 1 : 0; }
+				if ( ${ last.date } === $l["date"] ) { $orders[ $o->get_id() ] = $o->get_status(); if ( $o->is_paid() ) { $paid[] = $o->get_id(); } }
 			}
 		}
+		$paid = array_values( array_unique( $paid ) );
 		$seats = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE( SUM( seats ), 0 ) FROM {$wpdb->prefix}ashbev_guests WHERE date_id = %d AND status IN ( 'held', 'booked' )", ${ last.date } ) );
 		echo wp_json_encode( array( "paid" => $paid, "orders" => $orders, "seats" => $seats ) );
 	` ) );
-	ok( 0 === after.paid, 'no order for the last seat is paid ' + JSON.stringify( after ) );
-	ok( 'on-hold' === after.orders[ winner ], 'the first waits for the cheque' );
+	ok( 'processing' === after.orders[ winner ], 'the first is placed and paid at the door ' + JSON.stringify( after ) );
+	ok( 1 === after.paid.length && winner === after.paid[ 0 ], 'only the first order for the last seat is paid ' + JSON.stringify( after ) );
+	const others = Object.keys( after.orders ).map( Number ).filter( ( id ) => id !== winner );
+	ok( others.every( ( id ) => 'checkout-draft' === after.orders[ id ] ), 'the second order was never placed ' + JSON.stringify( after ) );
 	ok( 1 === after.seats, 'one seat held, not two' );
 
 	// Clean up: no orders, tickets or events left for the other tests; WooCommerce as it was.
