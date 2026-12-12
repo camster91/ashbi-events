@@ -490,8 +490,9 @@ final class GuestList {
 				)
 			);
 		} elseif ( 'booked' === $guest->status && $guest->order_id ) {
-			// Removing here would leave their tickets valid and their money paid. A refund in WooCommerce does both.
-			$refund   = esc_html__( 'Refund in WooCommerce', 'ashbi-events' ) . $sr( $name );
+			// Removing here would leave their tickets valid and their money paid. A refund in WooCommerce does both; an
+			// order paid at the door has nothing paid yet, so it's cancelled there instead.
+			$refund   = ( Ask::at_door( $guest ) ? esc_html__( 'Cancel in WooCommerce', 'ashbi-events' ) : esc_html__( 'Refund in WooCommerce', 'ashbi-events' ) ) . $sr( $name );
 			$linked   = Shop::link( $guest->order_id, $refund, 'button' );
 			$buttons .= $linked !== $refund ? $linked : '<span class="ashbev-guest__refund">' . $refund . '</span>';
 		}

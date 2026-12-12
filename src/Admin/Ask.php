@@ -17,6 +17,7 @@ use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Guests\Store as Guests;
 use Ashbi\Events\Mail\Queue;
 use Ashbi\Events\Tickets\Shop;
+use Ashbi\Events\Tickets\Store as Tickets;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -174,17 +175,28 @@ final class Ask {
 	 * works with WooCommerce off.
 	 *
 	 * @param int $date_id Date.
-	 * @return array<int,string> paid or unpaid, by order, oldest order first.
+	 * @return array<int,string> paid, door (cash on delivery, to be paid at the door) or unpaid, by order, oldest order
+	 *                           first.
 	 */
 	public static function orders( int $date_id ): array {
 		$out = array();
 		foreach ( Guests::for_date( $date_id ) as $guest ) {
 			if ( $guest->order_id && in_array( $guest->status, array( 'booked', 'held' ), true ) ) {
-				$out[ $guest->order_id ] = 'booked' === $guest->status ? 'paid' : 'unpaid';
+				$out[ $guest->order_id ] = 'booked' === $guest->status ? ( self::at_door( $guest ) ? 'door' : 'paid' ) : 'unpaid';
 			}
 		}
 		ksort( $out );
 		return $out;
+	}
+
+	/**
+	 * Whether a booking's valid tickets are all still to be paid at the door: nothing was paid for them yet.
+	 *
+	 * @param object $guest Booking.
+	 */
+	public static function at_door( object $guest ): bool {
+		$valid = array_filter( Tickets::for_guest( (int) $guest->id ), static fn( object $ticket ): bool => 'valid' === $ticket->status );
+		return $valid && ! array_filter( $valid, static fn( object $ticket ): bool => 'door' !== $ticket->pay );
 	}
 
 	/**
@@ -239,8 +251,8 @@ final class Ask {
 	}
 
 	/**
-	 * "Orders to refund or cancel in WooCommerce: #11, #12, #13 (not paid)". Each links to the order for someone who
-	 * can edit orders.
+	 * "Orders to refund or cancel in WooCommerce: #11, #12 (pay at the door), #13 (not paid)". Each links to the order
+	 * for someone who can edit orders.
 	 *
 	 * @param array<int,string> $orders From orders().
 	 */
@@ -248,7 +260,12 @@ final class Ask {
 		$each = array();
 		foreach ( $orders as $order_id => $paid ) {
 			$text   = esc_html( Shop::number( $order_id ) );
-			$each[] = Shop::link( $order_id, $text ) . ( 'paid' === $paid ? '' : ' ' . esc_html__( '(not paid)', 'ashbi-events' ) );
+			$said   = array(
+				'paid'   => '',
+				'door'   => ' ' . esc_html__( '(pay at the door)', 'ashbi-events' ),
+				'unpaid' => ' ' . esc_html__( '(not paid)', 'ashbi-events' ),
+			);
+			$each[] = Shop::link( $order_id, $text ) . ( $said[ $paid ] ?? $said['unpaid'] );
 		}
 		return '<br>' . esc_html__( 'Orders to refund or cancel in WooCommerce:', 'ashbi-events' ) . ' ' . implode( ', ', $each );
 	}
