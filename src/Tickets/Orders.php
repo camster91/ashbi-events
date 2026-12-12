@@ -178,6 +178,10 @@ final class Orders {
 	 * tickets say "Pay at the door" until then. If its seats were let go and there's no room now, or its date was
 	 * cancelled, no tickets are issued and the owner is told: on the order, in "Needs you", and by one email.
 	 *
+	 * Tickets refunded before it was paid aren't issued, and the seats they held go; if every one was, nothing is
+	 * issued and its held seats all go. An order with a refund never opens "Needs you" again: the refund dealt with it.
+	 * Tickets it had once and lost to a refund or a cancelled order are never issued again (see Seats::issue).
+	 *
 	 * @param mixed $order_id Order.
 	 */
 	public static function paid( $order_id ): void {
@@ -189,13 +193,18 @@ final class Orders {
 		if ( ! $lines && ! \Ashbi\Events\Guests\Store::for_orders( array( $order->get_id() ) ) ) {
 			return; // No tickets in it.
 		}
-		$door = 'cod' === $order->get_payment_method() && ! $order->has_status( 'completed' );
-		if ( (float) $order->get_total_refunded() > 0 || $order->get_refunds() ) {
-			// Refunded, in part or in full: it keeps what it has and gets nothing more, and a late payment stays dealt with.
-			if ( ! $door ) {
-				Seats::settled( $order->get_id() );
+		$door     = 'cod' === $order->get_payment_method() && ! $order->has_status( 'completed' );
+		$refunded = (float) $order->get_total_refunded() > 0 || (bool) $order->get_refunds();
+		$cut      = 0;
+		if ( $refunded ) {
+			[ $lines, $cut ] = self::unrefunded( $order, $lines );
+			if ( ! $lines ) {
+				self::none_left( $order->get_id() );
+				if ( ! $door ) {
+					Seats::settled( $order->get_id() );
+				}
+				return;
 			}
-			return;
 		}
 		try {
 			$done = Seats::issue( $order->get_id(), $lines, self::who( $order ), $door ? 'door' : '' );
@@ -206,8 +215,19 @@ final class Orders {
 		if ( ! $door ) {
 			Seats::settled( $order->get_id() );
 		}
+		if ( $cut && in_array( 'issued', $done, true ) ) {
+			/* translators: %d: how many tickets. */
+			self::note_once( $order->get_id(), sprintf( _n( '%d ticket wasn\'t issued, because it was refunded before the order was paid.', '%d tickets weren\'t issued, because they were refunded before the order was paid.', $cut, 'ashbi-events' ), $cut ) );
+		}
 		$bad = array_filter( $done, static fn( string $what ): bool => in_array( $what, array( 'full', 'off' ), true ) );
 		if ( ! $bad ) {
+			return;
+		}
+		if ( $refunded ) {
+			$why = count( $bad ) < count( $done )
+				? __( 'No tickets were issued for some of its dates, because they\'re full or were cancelled.', 'ashbi-events' )
+				: __( 'No tickets were issued, because its date is full or was cancelled.', 'ashbi-events' );
+			self::note_once( $order->get_id(), $why . ' ' . __( 'It has a refund, so it isn\'t listed in "Needs you".', 'ashbi-events' ) );
 			return;
 		}
 		$data = array(
@@ -257,7 +277,8 @@ final class Orders {
 	}
 
 	/**
-	 * Failed, cancelled, trashed or deleted: let its held seats go. Tickets it paid for stay.
+	 * Failed, cancelled, trashed or deleted: let its held seats go. Issued tickets are left alone here: a trashed or
+	 * deleted order keeps them, and a cancelled one has them cancelled by Refunds::all() on the same hook.
 	 *
 	 * @param mixed $order_id Order.
 	 */
@@ -267,6 +288,64 @@ final class Orders {
 		} catch ( \RuntimeException $e ) {
 			self::note( absint( $order_id ), __( 'Its ticket seats couldn\'t be let go, because lots of people were buying tickets at once. They\'ll be free once its hold runs out, or change its status again.', 'ashbi-events' ) );
 		}
+	}
+
+	/**
+	 * An order's ticket lines, less what was refunded of each. A fully refunded order has none left.
+	 *
+	 * @param \WC_Order $order Order.
+	 * @param array     $lines Its lines, from lines().
+	 * @return array{0:array,1:int} The lines with tickets left, and how many tickets were refunded.
+	 */
+	private static function unrefunded( \WC_Order $order, array $lines ): array {
+		$total = (float) $order->get_total();
+		$full  = $total > 0 && (float) $order->get_total_refunded() >= $total;
+		$out   = array();
+		$cut   = 0;
+		foreach ( $lines as $line ) {
+			if ( '' === $line['type'] ) {
+				continue; // Not a ticket: Seats skips it anyway.
+			}
+			$gone = $full ? $line['qty'] : min( $line['qty'], abs( (int) $order->get_qty_refunded_for_item( $line['item'] ) ) );
+			$cut += $gone;
+			if ( $line['qty'] > $gone ) {
+				$line['qty'] -= $gone;
+				$out[]        = $line;
+			}
+		}
+		return array( $out, $cut );
+	}
+
+	/**
+	 * Every ticket in a paid order was refunded before it was paid: none are issued, and the seats it holds go.
+	 *
+	 * @param int $order_id Order.
+	 */
+	private static function none_left( int $order_id ): void {
+		try {
+			$freed = Seats::release( $order_id );
+		} catch ( \RuntimeException $e ) {
+			self::note( $order_id, __( 'Its ticket seats couldn\'t be let go, because lots of people were buying tickets at once. Change its status to Processing again to try again.', 'ashbi-events' ) );
+			return;
+		}
+		if ( $freed ) {
+			self::note_once( $order_id, __( 'No tickets were issued, because every ticket in it was refunded before the order was paid. The seats it held are free again.', 'ashbi-events' ) );
+		}
+	}
+
+	/**
+	 * Note something on an order, unless it says so already.
+	 *
+	 * @param int    $order_id Order.
+	 * @param string $text     What.
+	 */
+	private static function note_once( int $order_id, string $text ): void {
+		foreach ( wc_get_order_notes( array( 'order_id' => $order_id ) ) as $note ) {
+			if ( $text === $note->content ) {
+				return;
+			}
+		}
+		self::note( $order_id, $text );
 	}
 
 	/**

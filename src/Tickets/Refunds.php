@@ -48,16 +48,18 @@ final class Refunds {
 		if ( ! $order instanceof \WC_Order || ! $refund instanceof \WC_Order_Refund || $refund->get_parent_id() !== $order_id ) {
 			return;
 		}
+		// Only ticket lines say which tickets: a fee or shipping line always has a quantity of 1.
 		$tickets = array_column( Orders::lines( $order ), 'item' );
 		$counts  = array();
 		$named   = false;
-		$some    = false;
-		foreach ( $refund->get_items() as $line ) {
-			$item  = (int) $line->get_meta( '_refunded_item_id' );
-			$count = abs( (int) ( is_callable( array( $line, 'get_quantity' ) ) ? $line->get_quantity() : 0 ) );
-			$named = $named || in_array( $item, $tickets, true );
-			$some  = $some || $count > 0;
-			if ( $count && in_array( $item, $tickets, true ) ) {
+		foreach ( $refund->get_items( array( 'line_item', 'fee', 'shipping' ) ) as $line ) {
+			$item = (int) $line->get_meta( '_refunded_item_id' );
+			if ( ! in_array( $item, $tickets, true ) ) {
+				continue;
+			}
+			$named = true;
+			$count = abs( (int) $line->get_quantity() );
+			if ( $count ) {
 				$counts[ $item ] = ( $counts[ $item ] ?? 0 ) + $count;
 			}
 		}
@@ -66,13 +68,15 @@ final class Refunds {
 				self::cancelled( $order_id, Seats::cancel_items( $order_id, $counts ) );
 				return;
 			}
-			if ( $some || ( $refund->get_items() && ! $named ) ) {
-				return; // It was about something else in the order.
+			if ( $refund->get_items( array( 'line_item', 'fee', 'shipping' ) ) && ! $named ) {
+				return; // It was only about something else in the order.
 			}
 		} catch ( \RuntimeException $e ) {
 			Orders::note( $order_id, __( 'Its tickets couldn\'t be cancelled, because lots of people were buying tickets at once.', 'ashbi-events' ) );
 		}
-		self::ask( $order, (float) $refund->get_amount() );
+		if ( (float) $refund->get_amount() > 0 ) {
+			self::ask( $order, (float) $refund->get_amount() ); // An amount only: which tickets is the owner's to say.
+		}
 	}
 
 	/**
@@ -97,7 +101,8 @@ final class Refunds {
 
 	/**
 	 * The owner chose which of an order's tickets a refund was for: cancel them, free their seats, and stop asking.
-	 * Only its valid tickets can be chosen.
+	 * Only its valid tickets can be chosen. If none of those chosen could be (a stale form), it keeps asking, unless the
+	 * order has no valid tickets left to choose.
 	 *
 	 * @param int   $order_id   Order.
 	 * @param int[] $ticket_ids Tickets.
@@ -112,7 +117,10 @@ final class Refunds {
 			}
 		}
 		$count = $ids ? Seats::cancel( $ids ) : 0;
-		Needs::done( $order_id, 'refund' );
+		// A stale form cancels nothing: keep asking, unless there's nothing left to choose.
+		if ( $count || ! in_array( 'valid', array_column( Store::for_order( $order_id ), 'status' ), true ) ) {
+			self::dealt( $order_id, 'refund' );
+		}
 		if ( $count ) {
 			$user = wp_get_current_user();
 			/* translators: 1: how many tickets. 2: who chose them. */

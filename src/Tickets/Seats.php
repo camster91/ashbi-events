@@ -136,8 +136,10 @@ final class Seats {
 	/**
 	 * An order is paid: its tickets become valid, once. A hold that hasn't run out becomes a booking. One that ran out
 	 * or was let go, or an order that never held, gets tickets only if there's still room, unless $over says to go over
-	 * capacity. A date that's gone or cancelled gets none, and its held seats are let go. What happened is decided inside
-	 * the locks from the bookings and tickets themselves, so paying twice, or from two places at once, issues once.
+	 * capacity. A hold gets as many tickets as its lines ask for now and lets the rest go, as when some were refunded
+	 * before it was paid. A date that's gone or cancelled gets none, and its held seats are let go. What happened is
+	 * decided inside the locks from the bookings and tickets themselves, so paying twice, or from two places at once,
+	 * issues once.
 	 *
 	 * @param int    $order_id Order.
 	 * @param array  $lines    List of array{item:int,date:int,type:string,qty:int}. Lines with no type are skipped.
@@ -447,15 +449,17 @@ final class Seats {
 				'place_utc' => $now,
 				'until_utc' => null,
 			);
-			if ( $held && Guests::update( $held->id, $booked, array( 'status' => 'held' ) ) ) {
-				$tickets = array_filter( Store::for_guest( $held->id ), static fn( object $ticket ): bool => 'held' === $ticket->status );
-				Store::set( array_column( $tickets, 'id' ), 'valid', $pay );
+			[ $keep, $spare ] = $held ? self::trim( $held, $items[ $date ] ) : array( array(), array() );
+			if ( $keep && Guests::update( $held->id, $booked + array( 'seats' => count( $keep ) ), array( 'status' => 'held' ) ) ) {
+				Store::set( $keep, 'valid', $pay );
+				Store::set( $spare, 'cancelled' ); // It held more than it gets, as when some were refunded before it was paid.
 				$news[]       = $held->id;
 				$out[ $date ] = 'issued';
 				continue;
 			}
 			if ( $held ) {
-				self::drop( $held ); // Changed under us, which the lock should make impossible: start again from nothing.
+				// Changed under us, which the lock should make impossible, or none of its tickets fit: start again from nothing.
+				self::drop( $held );
 			}
 			$guest = Guests::add(
 				$who + $booked + array(
@@ -535,6 +539,35 @@ final class Seats {
 			}
 		}
 		return $count;
+	}
+
+	/**
+	 * Which of a held booking's tickets to issue for its order lines: for each line, as many as it asks for, oldest
+	 * first. The rest are spare.
+	 *
+	 * @param object $held  Booking.
+	 * @param array  $items Order line, type and how many.
+	 * @return array{0:int[],1:int[]} Tickets to issue, and spare ones.
+	 */
+	private static function trim( object $held, array $items ): array {
+		$want = array();
+		foreach ( $items as [ $item, , $count ] ) {
+			$want[ $item ] = ( $want[ $item ] ?? 0 ) + $count;
+		}
+		$keep  = array();
+		$spare = array();
+		foreach ( Store::for_guest( $held->id ) as $ticket ) {
+			if ( 'held' !== $ticket->status ) {
+				continue;
+			}
+			if ( ( $want[ $ticket->item_id ] ?? 0 ) > 0 ) {
+				$keep[] = $ticket->id;
+				--$want[ $ticket->item_id ];
+			} else {
+				$spare[] = $ticket->id;
+			}
+		}
+		return array( $keep, $spare );
 	}
 
 	/**
