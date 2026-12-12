@@ -17,6 +17,7 @@ use Ashbi\Events\Display\Style;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Guests\BookingPage;
 use Ashbi\Events\Guests\Places;
+use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -142,13 +143,18 @@ final class Message {
 		$event  = Fields::get( $row->event_id );
 		$link   = BookingPage::url( $guest );
 		$place  = Details::place( $row, $event );
+		$seats  = (int) $guest->seats;
+		$order  = (int) ( $guest->order_id ?? 0 );
 		$values = array(
 			'{name}'   => $guest->name,
 			'{event}'  => $event['name'],
 			'{when}'   => Details::when( $row ),
 			'{place}'  => $place,
-			/* translators: %d: how many people. */
-			'{people}' => sprintf( _n( '%d person', '%d people', (int) $guest->seats, 'ashbi-events' ), (int) $guest->seats ),
+			'{people}' => 'order' === ( $guest->source ?? '' ) || $order
+				/* translators: %d: how many tickets. */
+				? sprintf( _n( '%d ticket', '%d tickets', $seats, 'ashbi-events' ), $seats )
+				/* translators: %d: how many people. */
+				: sprintf( _n( '%d person', '%d people', $seats, 'ashbi-events' ), $seats ),
 			'{link}'   => $link,
 			'{site}'   => wp_specialchars_decode( (string) get_option( 'blogname' ), ENT_QUOTES ),
 		);
@@ -163,6 +169,9 @@ final class Message {
 		);
 		if ( '' === $place ) {
 			unset( $facts[ __( 'Where', 'ashbi-events' ) ] );
+		}
+		if ( $order ) {
+			$facts[ __( 'Order', 'ashbi-events' ) ] = esc_html( Shop::number( $order ) );
 		}
 		if ( $event['online'] && $seated && $on && '' !== $event['online_url'] ) {
 			$facts[ __( 'Join online', 'ashbi-events' ) ] = sprintf( '<a href="%1$s">%2$s</a>', esc_url( $event['online_url'] ), esc_html( $event['online_url'] ) );

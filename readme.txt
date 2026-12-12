@@ -8,7 +8,7 @@ Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Add events in seconds, repeat them any way you like, take RSVPs, and show them in seven looks or your own design. All free.
+Add events in seconds, repeat them any way you like, take RSVPs or sell tickets, and show them in seven looks or your own design. All free.
 
 == Description ==
 
@@ -52,6 +52,18 @@ Let people sign up for an event right on your site. It's free for you and for th
 * Check in at the door: tick names on the guest list, or scan a guest's QR code with your phone while signed in.
 * Guest details are deleted 12 months after the date ends, or when you choose. Guests can ask for a copy of their bookings, or for them to be erased, with WordPress's own privacy tools.
 
+**Tickets, with WooCommerce (optional)**
+
+Sell tickets through WooCommerce, the free shop plugin. WooCommerce is optional: without it, everything else works just the same. Tickets need WooCommerce 9.0 or newer.
+
+* Ticket types for each event, such as Adult and Child, each with its own price and, if you like, a limit for each date. The date's capacity covers them all.
+* People pick a date and how many, then pay through WooCommerce's own cart and checkout, old or new style. WooCommerce handles payment, tax and receipts. Sales close when the date starts.
+* A seat is never sold twice. An order waiting for payment holds its seats for WooCommerce's "Hold stock" time, or 60 minutes if that's blank. Bank transfer and cheque orders hold them until you decide.
+* Once an order is paid, each seat gets its own QR code, linked from the order email and shown on the order page. Cash on delivery tickets say "Pay at the door".
+* Ticket buyers are on the same guest list and get the same reminders. Check them in one seat at a time.
+* Refund in WooCommerce and those tickets are cancelled, so their seats are free again. If a refund doesn't say which tickets, you're asked. The plugin never refunds an order or moves money itself.
+* If WooCommerce is turned off, tickets already sold still show their codes and check in, and event pages say tickets aren't available.
+
 An event can also just link to wherever people book.
 
 == Shortcodes ==
@@ -93,17 +105,23 @@ Yes. Use the shortcodes in any builder. On the Design screen, pick a design and 
 
 On WordPress 6.9 and up, an assistant you connect to WordPress can list events, draft an event or cancel a date, with your permissions. New events are always drafts for a person to check. Nothing in this plugin contacts an AI service.
 
+= Do I need WooCommerce? =
+
+Only to sell tickets. Everything else works without it. Tickets need WooCommerce 9.0 or newer, and work with its block or classic checkout, whichever way it stores orders.
+
 = What do you keep about guests? =
 
 Their name, email, how many are coming, their answer to your question, and whether they checked in. Nothing is sent to another site. Guest details are deleted 12 months after the date ends. You can change that to 1, 3, 6 or 24 months, or keep them, in Events, then Settings.
 
 To stop spam, the sign-up form keeps a scrambled (hashed) key made from each visitor's connection for 10 minutes, then deletes it. The IP address itself isn't kept.
 
-To give someone a copy of their bookings, or erase them, go to Tools, then Export Personal Data or Erase Personal Data. Erasing frees their places for the waiting list. Suggested words for your privacy policy are in Settings, then Privacy.
+For ticket buyers we also keep which tickets they bought, and whether each was checked in. Their tickets are deleted with their other details. WooCommerce keeps their orders, under its own privacy settings.
+
+To give someone a copy of their bookings, or erase them, go to Tools, then Export Personal Data or Erase Personal Data. Erasing frees their places for the waiting list. Erasing a ticket buyer's bookings takes their tickets, not their orders. Suggested words for your privacy policy are in Settings, then Privacy.
 
 = What happens to my events if I delete the plugin? =
 
-They're kept, with their guests, unless you tick "Delete all events, guests and settings too" in Events, then Settings.
+They're kept, with their guests, unless you tick "Delete all events, guests and settings too" in Events, then Settings. Either way, orders are never deleted: WooCommerce keeps them. Ticket products are kept but made private, so no one can buy a ticket without its date. If you install the plugin again with your events kept, they go back on sale.
 
 == External services ==
 
@@ -112,6 +130,8 @@ This plugin never contacts another site. It has three kinds of link to outside s
 * A place on an event page links to Google Maps, with that place and address. [Terms](https://policies.google.com/terms), [privacy](https://policies.google.com/privacy).
 * "Add to calendar" has a link to Google Calendar, with the event's name, time, place and web address. Same terms and privacy as above.
 * Links you add yourself, such as where to join or watch.
+
+Tickets are sold through WooCommerce on your own site. Any payment service is one you set up in WooCommerce, which handles payment itself.
 
 QR codes are made on your own site. Nothing is sent anywhere to make them.
 

@@ -113,6 +113,47 @@
 		dates.appendChild( more );
 	}
 
+	// Ticket types: one blank row to fill in, and a button for more.
+	var tickets = form.querySelector( '[data-ashbev-tickets]' );
+	if ( tickets ) {
+		var sets = Array.prototype.slice.call( tickets.querySelectorAll( '.ashbev-ticket' ) );
+		var blank = sets.filter( function ( set ) {
+			return Array.prototype.every.call( set.querySelectorAll( 'input:not([type=checkbox])' ), function ( input ) {
+				return ! input.value;
+			} );
+		} );
+		var spare = blank.length ? blank[ 0 ].cloneNode( true ) : null;
+		blank.slice( 1 ).forEach( function ( set ) {
+			set.remove();
+		} );
+		if ( spare ) {
+			var another = document.createElement( 'button' );
+			another.type = 'button';
+			another.className = 'button';
+			another.textContent = words.addTicket;
+			another.addEventListener( 'click', function () {
+				// Each new row gets the next number up, so nothing typed in another is overwritten.
+				var n = 0;
+				tickets.querySelectorAll( '[name^="ashbev[tickets]["]' ).forEach( function ( input ) {
+					n = Math.max( n, Number( input.name.match( /^ashbev\[tickets\]\[(\d+)\]/ )[ 1 ] ) + 1 );
+				} );
+				var row = spare.cloneNode( true );
+				row.querySelectorAll( '[name], [id], [for], [aria-describedby]' ).forEach( function ( part ) {
+					[ 'name', 'id', 'for', 'aria-describedby' ].forEach( function ( key ) {
+						var was = part.getAttribute( key );
+						if ( was ) {
+							part.setAttribute( key, was.replace( /\[tickets\]\[\d+\]/, '[tickets][' + n + ']' ).replace( /tickets-\d+-/g, 'tickets-' + n + '-' ) );
+						}
+					} );
+				} );
+				row.querySelector( 'legend' ).textContent = words.ticket.replace( '%d', tickets.querySelectorAll( '.ashbev-ticket' ).length + 1 );
+				tickets.insertBefore( row, another );
+				row.querySelector( 'input[type=text]' ).focus();
+			} );
+			tickets.appendChild( another );
+		}
+	}
+
 	// Photos already on the site.
 	var photo = form.querySelector( '[data-ashbev-photo]' );
 	if ( photo && window.wp && window.wp.media ) {

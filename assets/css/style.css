@@ -896,6 +896,98 @@
 	outline-offset: 3px;
 }
 
+/* ---- Buying tickets ---------------------------------------------------- */
+
+.ashbev-event--tickets {
+	margin-block: 2em 0;
+	scroll-margin-top: 120px; /* Clear of a theme's sticky header. */
+}
+
+.ashbev-ui .ashbev-tickets {
+	max-width: 480px;
+	scroll-margin-top: 120px;
+}
+
+.ashbev-ui .ashbev-tickets h2 {
+	color: inherit;
+	margin: 0 0 12px;
+}
+
+.ashbev-ui .ashbev-tickets p {
+	margin: 0 0 16px;
+}
+
+.ashbev-tickets__left,
+.ashbev-tickets__total,
+.ashbev-item__price {
+	font-weight: 600;
+}
+
+.ashbev-ui .ashbev-tickets__types {
+	border: 0;
+	margin: 0 0 16px;
+	min-width: 0;
+	padding: 0;
+}
+
+.ashbev-ui .ashbev-tickets .ashbev-tickets__type {
+	align-items: center;
+	border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+	display: flex;
+	gap: 12px;
+	justify-content: space-between;
+	margin: 0;
+	padding: 10px 0;
+}
+
+.ashbev-tickets__type label {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	min-width: 0;
+}
+
+.ashbev-tickets__name {
+	font-weight: 600;
+}
+
+.ashbev-tickets__type input {
+	background: transparent;
+	border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+	border-radius: calc(var(--ashbev-radius) - 2px);
+	color: inherit;
+	flex: 0 0 auto;
+	font: inherit;
+	font-size: max(16px, 1em);
+	min-height: 48px;
+	padding: 8px 10px;
+	width: 5.5em;
+}
+
+.ashbev-tickets__type input:focus-visible {
+	outline: 3px solid currentColor;
+	outline-offset: 3px;
+}
+
+.ashbev-tickets__total[hidden] {
+	display: none;
+}
+
+.ashbev-tickets__press {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.ashbev-tickets__press .ashbev-button {
+	min-height: 48px;
+}
+
+.ashbev-tickets__small {
+	font-size: 0.9em;
+}
+
 /* ---- A guest's own pages ---------------------------------------------- */
 
 .ashbev-page {
@@ -955,6 +1047,23 @@
 
 .ashbev-booking__code p {
 	margin: 8px 0 0;
+}
+
+.ashbev-booking__codes {
+	display: grid;
+	gap: 24px;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	list-style: none;
+	margin: 0 0 20px;
+	padding: 0;
+}
+
+.ashbev-booking__codes .ashbev-booking__code {
+	margin: 0;
+}
+
+.ashbev-booking__codes a {
+	color: inherit;
 }
 
 .ashbev-booking__cancel {

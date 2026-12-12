@@ -13,13 +13,28 @@ function at( ?string $utc ): void {
 	$GLOBALS['ashbev_test_now'] = null === $utc ? null : strtotime( $utc . ' UTC' );
 }
 
-/** Start clean: no events, dates or categories, UTC, admin signed in. */
+/** Start clean: no events, dates, categories, guests, tickets or orders, an empty cart, UTC, admin signed in. */
 function fresh( string $zone = 'UTC' ): void {
 	global $wpdb;
+	if ( Ashbi\Events\Tickets\Shop::ready() ) {
+		$statuses = array_merge( array_keys( wc_get_order_statuses() ), array( 'trash', 'draft', 'auto-draft', 'checkout-draft' ) );
+		$orders   = wc_get_orders( array( 'type' => array( 'shop_order_refund', 'shop_order' ), 'status' => $statuses, 'limit' => -1, 'return' => 'ids' ) );
+		foreach ( $orders as $order_id ) {
+			$order = wc_get_order( $order_id );
+			if ( $order ) {
+				$order->delete( true );
+			}
+		}
+		if ( WC()->cart ) {
+			WC()->cart->empty_cart();
+		}
+	}
+	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_tickets" );
 	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_guests" );
 	$wpdb->query( "DELETE FROM {$wpdb->prefix}ashbev_mail" );
 	// Spam limits and other short-lived notes, so a test can run twice within 10 minutes.
 	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_%ashbev\\_%' OR option_name LIKE '\\_transient\\_timeout\\_%ashbev\\_%'" );
+	delete_option( 'ashbev_needs' );
 	wp_cache_flush();
 	foreach ( get_posts( array( 'post_type' => 'ashbev_event', 'post_status' => array( 'any', 'trash', 'auto-draft' ), 'numberposts' => -1, 'fields' => 'ids' ) ) as $id ) {
 		wp_delete_post( $id, true );
@@ -32,6 +47,37 @@ function fresh( string $zone = 'UTC' ): void {
 	update_option( 'timezone_string', $zone );
 	at( null );
 	wp_set_current_user( 1 );
+}
+
+/**
+ * Is WooCommerce on and new enough to sell tickets? A test that needs it starts with
+ * `if ( ! shop() ) { done(); return; }`, which passes as skipped.
+ */
+function shop(): bool {
+	$ready = Ashbi\Events\Tickets\Shop::ready();
+	if ( ! $ready ) {
+		$GLOBALS['ashbev_t']['skip'] = true;
+	}
+	return $ready;
+}
+
+/**
+ * Is WooCommerce off? A test of life without it starts with `if ( ! no_shop() ) { done(); return; }`, which passes as
+ * skipped where WooCommerce is on.
+ */
+function no_shop(): bool {
+	$off = ! Ashbi\Events\Tickets\Shop::ready();
+	if ( ! $off ) {
+		$GLOBALS['ashbev_t']['skip'] = true;
+	}
+	return $off;
+}
+
+/** Keep WooCommerce orders in its own tables ('hpos') or as posts ('posts'). Only with no orders. */
+function storage( string $kind ): void {
+	update_option( 'woocommerce_custom_orders_table_data_sync_enabled', 'no' );
+	update_option( 'woocommerce_custom_orders_table_enabled', 'hpos' === $kind ? 'yes' : 'no' );
+	wp_cache_flush();
 }
 
 /** Make an event straight in the database, then its dates. */
@@ -80,4 +126,67 @@ function rsvp( int $capacity, array $meta = array() ): object {
 /** Sign someone up. */
 function book( object $row, string $email, int $seats = 1 ): object {
 	return Ashbi\Events\Guests\Booking::request( $row->id, array( 'name' => 'Sam', 'email' => $email, 'seats' => $seats ) );
+}
+
+/**
+ * A published one-off event selling tickets, two days from now, saved as the form saves it. Adult $10 and Child $5
+ * unless other types are given (rows as the form sends them). Returns its date.
+ */
+function tickets( int $capacity, array $types = array() ): object {
+	$day   = gmdate( 'Y-m-d', Ashbi\Events\Dates\Sync::now() + 2 * DAY_IN_SECONDS );
+	$types = $types ? $types : array(
+		array( 'name' => 'Adult', 'price' => '10', 'limit' => '' ),
+		array( 'name' => 'Child', 'price' => '5', 'limit' => '' ),
+	);
+	$id    = Ashbi\Events\Event\Fields::save( 0, array( 'name' => 'Gala', 'start' => "$day 19:00", 'end' => "$day 21:00", 'join' => 'tickets', 'capacity' => $capacity ? (string) $capacity : '', 'tickets' => $types ), 'publish' );
+	if ( is_wp_error( $id ) ) {
+		throw new RuntimeException( implode( ' ', $id->get_error_messages() ) );
+	}
+	return rows( $id )[0];
+}
+
+/** The id of a date's ticket type, by its name, or '' when there's none. */
+function type_id( object $row, string $name ): string {
+	foreach ( Ashbi\Events\Tickets\Types::get( $row->event_id ) as $id => $type ) {
+		if ( $type['name'] === $name ) {
+			return (string) $id;
+		}
+	}
+	return '';
+}
+
+/** Add a date's tickets of one type to an order, as the checkout does: the date and type go on the line. */
+function line( WC_Order $order, object $row, string $name, int $count ): void {
+	$product = wc_get_product( Ashbi\Events\Tickets\Products::of( $row->event_id, type_id( $row, $name ) ) );
+	$total   = (string) wc_get_price_excluding_tax( $product, array( 'qty' => $count ) );
+	$item    = new WC_Order_Item_Product();
+	$item->set_props( array( 'product' => $product, 'quantity' => $count, 'subtotal' => $total, 'total' => $total ) );
+	Ashbi\Events\Tickets\Cart::order_line( $item, '', array( 'product_id' => $product->get_id(), Ashbi\Events\Tickets\Cart::DATE => $row->id ) );
+	$order->add_item( $item );
+}
+
+/** An order for a date's tickets (type name => how many), waiting for payment but not placed yet. Billed to Sam. */
+function order( object $row, array $qty, string $gateway = 'cheque' ): WC_Order {
+	$order = wc_create_order();
+	foreach ( $qty as $name => $count ) {
+		line( $order, $row, (string) $name, $count );
+	}
+	$order->set_billing_first_name( 'Sam' );
+	$order->set_billing_email( 'sam@x.test' );
+	$order->set_payment_method( $gateway );
+	$order->calculate_totals();
+	$order->set_status( 'pending' );
+	$order->save();
+	return $order;
+}
+
+/** Place an order for a date's tickets, as the checkout does. The order, or what stopped it. */
+function buy( object $row, array $qty, string $gateway = 'cheque' ): WC_Order|WP_Error {
+	$order = order( $row, $qty, $gateway );
+	try {
+		Ashbi\Events\Tickets\Orders::placed( $order );
+	} catch ( Exception $e ) {
+		return new WP_Error( method_exists( $e, 'getErrorCode' ) ? (string) $e->getErrorCode() : (string) $e->getCode(), $e->getMessage() );
+	}
+	return $order;
 }

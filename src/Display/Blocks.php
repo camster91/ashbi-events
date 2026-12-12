@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Ashbi\Events\Display;
 
 use Ashbi\Events\Event\Type;
+use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -68,7 +69,7 @@ final class Blocks {
 		}
 		$details = array();
 		foreach ( Details::labels() as $key => $label ) {
-			if ( 'price' !== $key ) { // Nothing to show until there are tickets.
+			if ( 'price' !== $key || Shop::ready() ) { // Prices are for tickets, which need WooCommerce.
 				$details[] = array( $key, $label );
 			}
 		}

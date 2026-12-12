@@ -26,6 +26,7 @@ final class Plugin {
 		Guests\Booking::register();
 		Guests\SignUp::register();
 		Guests\BookingPage::register();
+		Tickets\TicketPage::register(); // Without WooCommerce too, so sold tickets still check in.
 		Guests\Privacy::register();
 		Mail\Queue::register();
 		Mail\Reminders::register();
@@ -36,6 +37,7 @@ final class Plugin {
 		Display\EventPage::register();
 		Calendar\Feed::register();
 		Abilities::register();
+		Tickets\Shop::register();
 		Install::register();
 		if ( is_admin() ) {
 			Admin\Menu::register();

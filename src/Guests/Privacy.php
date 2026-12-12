@@ -11,6 +11,9 @@ namespace Ashbi\Events\Guests;
 
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Mail\Queue;
+use Ashbi\Events\Tickets\Shop;
+use Ashbi\Events\Tickets\Store as Tickets;
+use Ashbi\Events\Tickets\Types;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -110,8 +113,9 @@ final class Privacy {
 	}
 
 	/**
-	 * Erase one page of someone's bookings, and their emails. Their places go to whoever's next, under the event's
-	 * lock, so no place goes twice. A booking we couldn't get to now is kept, and the owner is told to try again.
+	 * Erase one page of someone's bookings, with their tickets and emails. Their places go to whoever's next, under the
+	 * event's lock, so no place goes twice. A booking we couldn't get to now is kept, and the owner is told to try again.
+	 * Orders are WooCommerce's: they stay, and the owner is told so.
 	 *
 	 * @param string $email Email.
 	 * @param int    $page  From 1. Erased bookings are gone, so each page starts at the front.
@@ -123,9 +127,11 @@ final class Privacy {
 		$gone    = array();
 		$kept    = false;
 		$message = array();
+		$orders  = false;
 		foreach ( $rows as $guest ) {
 			if ( Booking::erase( $guest->id ) ) {
 				$gone[] = $guest->id;
+				$orders = $orders || $guest->order_id > 0;
 			} else {
 				$kept = true;
 			}
@@ -133,6 +139,9 @@ final class Privacy {
 		Queue::forget( $gone );
 		if ( $kept ) {
 			$message[] = __( 'Some event bookings were busy and were kept. Wait a minute, then erase this person\'s data again.', 'ashbi-events' );
+		}
+		if ( $orders ) {
+			$message[] = __( 'Their ticket bookings and tickets were erased. Their orders are kept by WooCommerce, which removes details from orders only if its own privacy settings say to.', 'ashbi-events' );
 		}
 		return array(
 			'items_removed'  => (bool) $gone,
@@ -212,6 +221,7 @@ final class Privacy {
 			__( 'When you sign up for an event, we keep your name, your email, how many people are coming, your answer to any question we ask, and whether you checked in. We use them to hold your place or keep your spot on the waiting list, to send your booking emails and a reminder the day before, and to check you in at the door.', 'ashbi-events' ),
 			__( 'To stop spam, the sign-up form keeps a scrambled (hashed) key made from your connection\'s IP address for 10 minutes. It only counts how many sign-ups came from that connection, then it\'s deleted. Your IP address itself isn\'t stored.', 'ashbi-events' ),
 			$kept,
+			...self::shop_text(),
 			__( 'You can ask for a copy of your bookings, or ask us to erase them.', 'ashbi-events' ),
 			__( 'Your details aren\'t sent to any other site.', 'ashbi-events' ),
 		);
@@ -220,6 +230,20 @@ final class Privacy {
 			$html .= '<p>' . esc_html( $part ) . '</p>';
 		}
 		return $html;
+	}
+
+	/**
+	 * The words about buying tickets, when tickets can be bought here.
+	 *
+	 * @return string[]
+	 */
+	private static function shop_text(): array {
+		if ( ! Shop::ready() ) {
+			return array();
+		}
+		return array(
+			__( 'When you buy tickets, WooCommerce keeps your order, with your billing details and what you paid, as this shop\'s own privacy terms say. Erasing your bookings doesn\'t remove your orders. With your booking, we keep which tickets you bought, each ticket\'s code, and whether it was used at the door, and delete them with your booking.', 'ashbi-events' ),
+		);
 	}
 
 	/**
@@ -233,13 +257,17 @@ final class Privacy {
 			'booked'    => __( 'Has a place', 'ashbi-events' ),
 			'waiting'   => __( 'On the waiting list', 'ashbi-events' ),
 			'cancelled' => __( 'Cancelled', 'ashbi-events' ),
+			'held'      => __( 'Waiting for payment', 'ashbi-events' ),
 		);
+		$tickets = $guest->order_id > 0 || 'order' === $guest->source ? Tickets::for_guest( $guest->id ) : array();
 		$pairs  = array(
 			__( 'Event', 'ashbi-events' )      => get_the_title( $guest->event_id ),
 			__( 'Date', 'ashbi-events' )       => empty( $guest->start_local ) ? '' : mysql2date( $format, $guest->start_local ),
 			__( 'Name', 'ashbi-events' )       => $guest->name,
 			__( 'Email', 'ashbi-events' )      => $guest->email,
 			__( 'People', 'ashbi-events' )     => (string) $guest->seats,
+			__( 'Order', 'ashbi-events' )      => $guest->order_id > 0 ? Shop::number( $guest->order_id ) : '',
+			__( 'Tickets', 'ashbi-events' )    => $tickets ? Types::tally( $tickets, $guest->event_id ) : '',
 			__( 'Status', 'ashbi-events' )     => $states[ $guest->status ] ?? $guest->status,
 			__( 'Answer', 'ashbi-events' )     => $guest->answer,
 			__( 'Signed up', 'ashbi-events' )  => get_date_from_gmt( $guest->created_utc, $format ),

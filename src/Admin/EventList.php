@@ -18,6 +18,8 @@ use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Dates\Sync;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
+use Ashbi\Events\Tickets\Needs;
+use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -50,7 +52,7 @@ final class EventList {
 		echo '<div class="wrap ashbev-studio ashbev-admin">';
 		echo '<div class="ashbev-studio__header"><div class="ashbev-studio__brand"><h1>' . esc_html__( 'Events', 'ashbi-events' ) . '</h1></div>';
 		printf( '<div class="ashbev-studio__actions"><a class="button button-primary" href="%s">%s</a></div></div>', esc_url( Menu::url( EventForm::PAGE ) ), esc_html__( 'Add event', 'ashbi-events' ) );
-		echo Menu::notice(), GuestList::unsent(), Ask::panel(), self::html( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
+		echo Menu::notice(), GuestList::unsent(), Ask::panel(), Needs::panel(), self::html( $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
 		echo '</div>';
 	}
 
@@ -164,7 +166,7 @@ final class EventList {
 				$meta = '<strong class="ashbev-tag">' . esc_html__( 'Cancelled', 'ashbi-events' ) . '</strong> ' . $meta;
 			}
 			$buttons = sprintf( '<a class="button" href="%s">%s</a>', esc_url( $edit ), self::label( __( 'Edit', 'ashbi-events' ), $name ) );
-			if ( Places::takes( $row->event_id ) || $counts[ $row->id ]['bookings'] ) {
+			if ( Places::counted( $row->event_id ) || $counts[ $row->id ]['bookings'] ) {
 				/* translators: %d: how many bookings. */
 				$buttons .= sprintf( '<a class="button" href="%s">%s</a>', esc_url( Menu::url( GuestList::PAGE, array( 'date' => $row->id ) ) ), self::label( sprintf( __( 'Guests (%d)', 'ashbi-events' ), $counts[ $row->id ]['bookings'] ), $name ) );
 			}
@@ -319,7 +321,7 @@ final class EventList {
 		foreach ( $ids as $id ) {
 			$got = self::act( $does, $id );
 			if ( is_wp_error( $got ) ) {
-				$said = 'guests' === $got->get_error_code() ? 'guests' : 'failed';
+				$said = in_array( $got->get_error_code(), array( 'guests', 'shop' ), true ) ? $got->get_error_code() : 'failed';
 				break;
 			}
 		}
@@ -395,7 +397,7 @@ final class EventList {
 	}
 
 	/**
-	 * Copy an event, as a draft.
+	 * Copy an event, as a draft. Not a ticket event while WooCommerce is off.
 	 *
 	 * @param int $id Event.
 	 * @return int|\WP_Error The copy.
@@ -403,6 +405,11 @@ final class EventList {
 	private static function duplicate( int $id ): int|\WP_Error {
 		$event = Fields::get( $id );
 		/* translators: %s: event name. */
-		return Fields::save( 0, array( 'name' => sprintf( __( '%s (copy)', 'ashbi-events' ), $event['name'] ) ) + $event );
+		$copy = Fields::save( 0, array( 'name' => sprintf( __( '%s (copy)', 'ashbi-events' ), $event['name'] ) ) + $event );
+		if ( is_wp_error( $copy ) && 'tickets' === $event['join'] && ! Shop::ready() ) {
+			// A new event can't sell tickets without WooCommerce. Trying again won't help, so say why.
+			return new \WP_Error( 'shop', $copy->get_error_message() );
+		}
+		return $copy;
 	}
 }

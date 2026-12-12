@@ -6,6 +6,7 @@
 		"wp-content/plugins/ashbi-events": "."
 	},
 	"config": {
-		"WP_ALLOW_MULTISITE": true
+		"WP_ALLOW_MULTISITE": true,
+		"WP_MEMORY_LIMIT": "512M"
 	}
 }

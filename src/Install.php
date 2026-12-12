@@ -17,6 +17,11 @@ defined( 'ABSPATH' ) || exit;
 final class Install {
 
 	/**
+	 * Option, set when deleting the plugin made its ticket products private. Coming back puts them on sale again.
+	 */
+	public const RESTORE = 'ashbev_restore_products';
+
+	/**
 	 * Hook the upgrade check. It runs on every request, but costs one autoloaded option.
 	 */
 	public static function register(): void {
@@ -60,6 +65,7 @@ final class Install {
 	public static function drop_with_site( array $tables ): array {
 		$tables[] = Dates\Store::table();
 		$tables[] = Guests\Store::table();
+		$tables[] = Tickets\Store::table();
 		$tables[] = Mail\Queue::table();
 		return $tables;
 	}
@@ -88,6 +94,11 @@ final class Install {
 		} elseif ( Event\Type::slug() !== get_option( 'ashbev_slug' ) ) {
 			self::refresh_addresses();
 		}
+		// Waits for WooCommerce, if it's off when the plugin comes back.
+		if ( get_option( self::RESTORE ) && Tickets\Shop::ready() ) {
+			Tickets\Products::restore();
+			delete_option( self::RESTORE );
+		}
 	}
 
 	/**
@@ -96,6 +107,7 @@ final class Install {
 	private static function set_up(): void {
 		Dates\Store::create_table();
 		Guests\Store::create_table();
+		Tickets\Store::create_table();
 		Mail\Queue::create_table();
 		if ( ! wp_next_scheduled( Dates\Sync::HOOK ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', Dates\Sync::HOOK );

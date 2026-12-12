@@ -17,6 +17,8 @@ use Ashbi\Events\Guests\Booking;
 use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
+use Ashbi\Events\Tickets\Products;
+use Ashbi\Events\Tickets\Shop;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -72,14 +74,17 @@ final class EventForm {
 			'ashbev-event-form',
 			'ashbevForm',
 			array(
-				'pick'    => __( 'Pick a photo', 'ashbi-events' ),
-				'use'     => __( 'Use this photo', 'ashbi-events' ),
-				'library' => __( 'Choose from your photos', 'ashbi-events' ),
-				'another' => __( 'Add another date', 'ashbi-events' ),
-				'max'     => self::most(),
+				'pick'      => __( 'Pick a photo', 'ashbi-events' ),
+				'use'       => __( 'Use this photo', 'ashbi-events' ),
+				'library'   => __( 'Choose from your photos', 'ashbi-events' ),
+				'another'   => __( 'Add another date', 'ashbi-events' ),
+				/* translators: %d: a ticket type's place in the list, such as 2. */
+				'ticket'    => __( 'Ticket %d', 'ashbi-events' ),
+				'addTicket' => __( 'Add another ticket', 'ashbi-events' ),
+				'max'       => self::most(),
 				/* translators: %s: a size, such as "8 MB". */
-				'big'     => sprintf( __( 'That photo is too big. Your site takes photos up to %s. Pick a smaller one.', 'ashbi-events' ), size_format( self::most() ) ),
-				'leave'   => __( 'Leave without saving?', 'ashbi-events' ),
+				'big'       => sprintf( __( 'That photo is too big. Your site takes photos up to %s. Pick a smaller one.', 'ashbi-events' ), size_format( self::most() ) ),
+				'leave'     => __( 'Leave without saving?', 'ashbi-events' ),
 			)
 		);
 	}
@@ -201,7 +206,7 @@ final class EventForm {
 		$saved  = self::$wrong ? new \WP_Error() : Ask::watch( $id, static fn() => Fields::save( $id, $sent, $status, $picked ) );
 		if ( is_wp_error( $saved ) ) {
 			foreach ( $saved->get_error_codes() as $code ) {
-				self::$wrong[ $code ] = $saved->get_error_message( $code );
+				self::$wrong[ $code ] = implode( ' ', $saved->get_error_messages( $code ) );
 			}
 			self::$asks  = (array) $saved->get_error_data( 'guests' );
 			self::$typed = $raw;
@@ -217,20 +222,20 @@ final class EventForm {
 			}
 		}
 
-		wp_safe_redirect(
-			Menu::url(
-				Menu::TOP,
-				'publish' === $status
-					? array(
-						'ashbev_said' => 'published',
-						'ashbev_seen' => $saved,
-					)
-					: array(
-						'tab'         => 'drafts',
-						'ashbev_said' => 'draft',
-					)
+		$said = 'publish' === $status
+			? array(
+				'ashbev_said' => 'published',
+				'ashbev_seen' => $saved,
 			)
-		);
+			: array(
+				'tab'         => 'drafts',
+				'ashbev_said' => 'draft',
+			);
+		if ( Products::problem( $saved ) ) {
+			// Saved, but its tickets aren't set up: back to its own screen, which says so, to save again.
+			$said = array( 'event' => $saved ) + array_diff_key( $said, array( 'tab' => true ) );
+		}
+		wp_safe_redirect( Menu::url( isset( $said['event'] ) ? self::PAGE : Menu::TOP, $said ) );
 		exit;
 	}
 
@@ -389,6 +394,9 @@ final class EventForm {
 			'publish' === get_post_status( $id ) && $id ? sprintf( ' <a class="button" href="%s">%s</a>', esc_url( $row ? Details::link( $row ) : (string) get_permalink( $id ) ), esc_html__( 'See it', 'ashbi-events' ) ) : ''
 		);
 		echo Menu::notice(), Ask::panel(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it's built.
+		if ( Products::problem( $id ) ) {
+			printf( '<div class="notice inline notice-warning" role="alert"><p>%s</p></div>', esc_html( Products::problem( $id ) ) );
+		}
 		if ( '' === $scope ) {
 			self::choose( $id, $row );
 		} elseif ( 'one' === $scope ) {
@@ -589,7 +597,7 @@ final class EventForm {
 			self::box( 'place', __( 'Place', 'ashbi-events' ), $f['place'] );
 			self::box( 'address', __( 'Address', 'ashbi-events' ), $f['address'] );
 		}
-		if ( 'rsvp' === $event['join'] ) {
+		if ( in_array( $event['join'], array( 'rsvp', 'tickets' ), true ) ) {
 			self::capacity( (string) $f['capacity'] );
 		}
 		if ( $row->overrides ) {
@@ -699,22 +707,30 @@ final class EventForm {
 		echo '</fieldset>';
 
 		self::section( __( 'How people join', 'ashbi-events' ) );
-		self::choice(
-			'[join]',
-			__( 'To come along, people', 'ashbi-events' ),
-			array(
-				'none' => __( 'Just turn up', 'ashbi-events' ),
-				'rsvp' => __( 'Sign up here (RSVP)', 'ashbi-events' ),
-				'link' => __( 'Use a link to another site', 'ashbi-events' ),
-			),
-			(string) $f['join']
+		$join = array(
+			'none' => __( 'Just turn up', 'ashbi-events' ),
+			'rsvp' => __( 'Sign up here (RSVP)', 'ashbi-events' ),
+			'link' => __( 'Use a link to another site', 'ashbi-events' ),
 		);
+		$sells = 'tickets' === $f['join'];
+		if ( Shop::ready() || $sells ) {
+			$join['tickets'] = __( 'Sell tickets', 'ashbi-events' );
+		}
+		self::choice( '[join]', __( 'To come along, people', 'ashbi-events' ), $join, (string) $f['join'] );
 		echo '<div data-ashbev-when="join=link">';
 		self::box( 'join_url', __( 'Link', 'ashbi-events' ), $f['join_url'], 'text', '', 'inputmode="url"' );
-		echo '</div><div data-ashbev-when="join=rsvp">';
+		echo '</div><div data-ashbev-when="join=rsvp|tickets">';
 		self::capacity( (string) $f['capacity'] );
+		echo '</div><div data-ashbev-when="join=rsvp">';
 		self::box( 'question', __( 'A question to ask (optional)', 'ashbi-events' ), $f['question'], 'text', __( 'Such as "Any allergies?"', 'ashbi-events' ) );
-		echo '</div><div data-ashbev-when="join=link|rsvp">';
+		echo '</div>';
+		if ( isset( $join['tickets'] ) ) {
+			if ( $sells && ! Shop::ready() ) {
+				echo '<div class="notice inline notice-warning" data-ashbev-when="join=tickets"><p>' . esc_html__( 'WooCommerce is off, so tickets can\'t be sold. Turn it on in Plugins.', 'ashbi-events' ) . '</p></div>';
+			}
+			self::tickets( is_array( $f['tickets'] ) ? $f['tickets'] : array() );
+		}
+		echo '<div data-ashbev-when="join=link|rsvp">';
 		self::box( 'join_label', __( 'Words on the button', 'ashbi-events' ), $f['join_label'], 'text', __( 'Blank means "Join", or "Sign up".', 'ashbi-events' ) );
 		echo '</div></fieldset>';
 
@@ -738,6 +754,35 @@ final class EventForm {
 	 */
 	private static function capacity( string $most ): void {
 		self::box( 'capacity', __( 'How many people can come?', 'ashbi-events' ), $most, 'text', __( 'For each date. Blank means no limit.', 'ashbi-events' ), 'inputmode="numeric"' );
+	}
+
+	/**
+	 * Ticket types: the ones there are, then two blank rows for more. Clearing a row, or ticking Remove, takes it away.
+	 *
+	 * @param array $rows As Types::get(), or as typed.
+	 */
+	private static function tickets( array $rows ): void {
+		$rows   = array_values( array_filter( $rows, 'is_array' ) );
+		$rows[] = array();
+		$rows[] = array();
+		echo '<div class="ashbev-tickets" data-ashbev-when="join=tickets" data-ashbev-tickets>';
+		foreach ( $rows as $i => $row ) {
+			$value = static fn( string $key ): string => is_scalar( $row[ $key ] ?? null ) ? (string) $row[ $key ] : '';
+			$limit = is_int( $row['limit'] ?? null ) && 0 === $row['limit'] ? '' : $value( 'limit' );
+			/* translators: %d: a ticket type's place in the list, such as 2. */
+			printf( '<fieldset class="ashbev-ticket"><legend>%s</legend>', esc_html( sprintf( __( 'Ticket %d', 'ashbi-events' ), $i + 1 ) ) );
+			printf( '<input type="hidden" name="ashbev[tickets][%d][id]" value="%s">', absint( $i ), esc_attr( $value( 'id' ) ) );
+			echo '<div class="ashbev-ticket__boxes">';
+			self::box( "[tickets][$i][name]", __( 'Name', 'ashbi-events' ), $value( 'name' ), 'text', '', 'autocomplete="off"' );
+			self::box( "[tickets][$i][price]", __( 'Price', 'ashbi-events' ), $value( 'price' ), 'text', __( '0 is free.', 'ashbi-events' ), 'inputmode="decimal"' );
+			self::box( "[tickets][$i][limit]", __( 'Most for each date (optional)', 'ashbi-events' ), $limit, 'text', __( 'Blank means no limit.', 'ashbi-events' ), 'inputmode="numeric"' );
+			echo '</div>';
+			if ( '' !== $value( 'id' ) ) {
+				self::tick( "[tickets][$i][remove]", __( 'Remove this ticket', 'ashbi-events' ), '1', ! empty( $row['remove'] ) );
+			}
+			echo '</fieldset>';
+		}
+		echo '</div>';
 	}
 
 	/**

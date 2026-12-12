@@ -15,6 +15,8 @@ use Ashbi\Events\Event\Fields;
 use Ashbi\Events\Event\Type;
 use Ashbi\Events\Guests\Places;
 use Ashbi\Events\Guests\SignUp;
+use Ashbi\Events\Tickets\Cart;
+use Ashbi\Events\Tickets\Types;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -60,20 +62,40 @@ final class Details {
 	public static function for_date( object $row ): array {
 		$event = Fields::get( $row->event_id );
 		$open  = 'rsvp' === $event['join'] && Places::is_open( $row );
+		$sale  = 'tickets' === $event['join'] && Places::on_sale( $row );
 		$join  = 'link' === $event['join'] ? $event['join_url'] : '';
+		if ( $open ) {
+			$join = self::link( $row ) . '#' . SignUp::ID;
+		} elseif ( $sale ) {
+			$join = self::link( $row ) . '#' . Cart::ID;
+		}
 		return array(
 			'name'    => $event['name'],
 			'when'    => self::when( $row ),
 			'date'    => self::date( $row ),
 			'time'    => self::time( $row ),
 			'place'   => self::place( $row, $event ),
-			'price'   => '', // With tickets.
-			'spots'   => $open ? SignUp::spots( Places::left( $row ) ) : '',
+			'price'   => 'tickets' === $event['join'] ? Types::price_text( $row->event_id ) : '',
+			'spots'   => $open || $sale ? self::spots( $row, $sale ) : '',
 			'photo'   => $event['photo'] ? (string) wp_get_attachment_image_url( $event['photo'], 'large' ) : '',
 			'summary' => self::summary( $event['summary'] ? $event['summary'] : $event['description'] ),
 			'link'    => self::link( $row ),
-			'join'    => $open ? self::link( $row ) . '#' . SignUp::ID : $join,
+			'join'    => $join,
 		);
+	}
+
+	/**
+	 * Places left, in words: "3 spots left", "Full", or for tickets "Sold out". '' for no limit.
+	 *
+	 * @param object $row     Date.
+	 * @param bool   $tickets It sells tickets.
+	 */
+	private static function spots( object $row, bool $tickets ): string {
+		if ( ! $tickets ) {
+			return SignUp::spots( Places::left( $row ) );
+		}
+		$left = Places::tickets_left( $row );
+		return 0 === $left ? __( 'Sold out', 'ashbi-events' ) : SignUp::spots( $left );
 	}
 
 	/**
@@ -86,8 +108,14 @@ final class Details {
 		if ( 'rsvp' === $event['join'] && 0 === Places::left( $row ) ) {
 			return __( 'Join the waiting list', 'ashbi-events' );
 		}
+		if ( 'tickets' === $event['join'] && 0 === Places::tickets_left( $row ) ) {
+			return __( 'Sold out', 'ashbi-events' );
+		}
 		if ( '' !== $event['join_label'] ) {
 			return $event['join_label'];
+		}
+		if ( 'tickets' === $event['join'] ) {
+			return __( 'Buy tickets', 'ashbi-events' );
 		}
 		return 'rsvp' === $event['join'] ? __( 'Sign up', 'ashbi-events' ) : __( 'Join', 'ashbi-events' );
 	}
@@ -132,6 +160,21 @@ final class Details {
 		}
 		/* translators: 1: a day, such as "Fri, Jan 8". 2: a time, such as "7:00 pm – 10:00 pm". */
 		return sprintf( _x( '%1$s, %2$s', 'day and time', 'ashbi-events' ), $day, self::time( $row ) );
+	}
+
+	/**
+	 * When it starts, such as "Fri, Jan 8, 7:00 pm", or the first day when it's all day.
+	 *
+	 * @param object $row Date.
+	 */
+	public static function starts( object $row ): string {
+		$start = Sync::clock( $row->start_local );
+		$day   = self::show( self::pattern( true, $start->format( 'Y' ) !== wp_date( 'Y', Sync::now() ) ), $start );
+		if ( $row->all_day ) {
+			return $day;
+		}
+		/* translators: 1: a day, such as "Fri, Jan 8". 2: a time, such as "7:00 pm". */
+		return sprintf( _x( '%1$s, %2$s', 'day and time', 'ashbi-events' ), $day, self::show( self::time_format(), $start ) );
 	}
 
 	/**

@@ -21,11 +21,15 @@ jobs:
         run: bash tests/run.sh
 
   wordpress:
+    name: wordpress (WP ${{ matrix.wp }}, WooCommerce ${{ matrix.wc }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        wp: ['latest', '6.6']
+        include:
+          - { wp: latest, wc: latest }
+          - { wp: '6.6', wc: '9.0.0' }
+          - { wp: latest, wc: none }
     env:
       WP_ENV_CORE: ${{ matrix.wp == '6.6' && 'WordPress/WordPress#6.6' || '' }}
     steps:
@@ -34,11 +38,23 @@ jobs:
         with:
           node-version: '20'
       - name: Start WordPress (wp-env)
-        run: npx --yes @wordpress/env@10 start
+        # Tried up to three times: pulling its images from Docker Hub sometimes fails for a minute or two.
+        run: |
+          for try in 1 2 3; do
+            npx --yes @wordpress/env@10 start && exit 0
+            echo "wp-env didn't start (try ${try}). Trying again in 30 seconds."
+            sleep 30
+          done
+          exit 1
       - name: Activate the plugin
         run: |
           npx --yes @wordpress/env@10 run cli wp core version
           npx --yes @wordpress/env@10 run cli wp plugin activate ashbi-events
+      - name: Install WooCommerce ${{ matrix.wc }}
+        if: matrix.wc != 'none'
+        run: |
+          npx --yes @wordpress/env@10 run cli wp plugin install ${{ matrix.wc == 'latest' && 'woocommerce' || format('https://downloads.wordpress.org/plugin/woocommerce.{0}.zip', matrix.wc) }} --activate
+          npx --yes @wordpress/env@10 run cli wp eval-file wp-content/plugins/ashbi-events/tests/shop-setup.php
       - name: WordPress tests
         run: bash tests/wordpress.sh npx --yes @wordpress/env@10 run cli
 
@@ -53,9 +69,20 @@ jobs:
       - name: Install Chromium
         run: timeout 600 npx playwright install --with-deps --only-shell chromium || npx playwright install --only-shell chromium
       - name: Start WordPress (wp-env)
-        run: npx --yes @wordpress/env@10 start
+        # Tried up to three times: pulling its images from Docker Hub sometimes fails for a minute or two.
+        run: |
+          for try in 1 2 3; do
+            npx --yes @wordpress/env@10 start && exit 0
+            echo "wp-env didn't start (try ${try}). Trying again in 30 seconds."
+            sleep 30
+          done
+          exit 1
       - name: Activate the plugin
         run: npx --yes @wordpress/env@10 run cli wp plugin activate ashbi-events
+      - name: Install WooCommerce
+        run: |
+          npx --yes @wordpress/env@10 run cli wp plugin install woocommerce --activate
+          npx --yes @wordpress/env@10 run cli wp eval-file wp-content/plugins/ashbi-events/tests/shop-setup.php
       - name: Browser tests
         run: bash tests/browser.sh npx --yes @wordpress/env@10 run cli
       - uses: actions/upload-artifact@v4

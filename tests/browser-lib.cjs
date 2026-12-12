@@ -76,5 +76,80 @@ function run( test ) {
 	} )();
 }
 
+/** What a QR code on the page says, read by jsQR from a picture of it. */
+async function reads( page, code ) {
+	const picture = ( await code.screenshot() ).toString( 'base64' );
+	await page.evaluate( fs.readFileSync( require.resolve( 'jsqr/dist/jsQR.js' ), 'utf8' ) );
+	return page.evaluate( async ( data ) => {
+		const img = new Image();
+		img.src = 'data:image/png;base64,' + data;
+		await img.decode();
+		const canvas = Object.assign( document.createElement( 'canvas' ), { width: img.width, height: img.height } );
+		const ink = canvas.getContext( '2d' );
+		ink.drawImage( img, 0, 0 );
+		return window.jsQR( ink.getImageData( 0, 0, img.width, img.height ).data, img.width, img.height )?.data;
+	}, picture );
+}
+
+/** Wait until WooCommerce's old checkout isn't busy (it greys itself out while it talks to the site). */
+async function settled( page ) {
+	await page.waitForFunction( () => ! document.querySelector( '.blockUI.blockOverlay' ) );
+}
+
+/** Choose a value in a country or state box, whether it's a list or a box to type in, unless it has one already. */
+async function pick( page, box, value, label ) {
+	const field = page.locator( box );
+	if ( ! await field.count() ) {
+		return;
+	}
+	if ( 'SELECT' === await field.evaluate( ( el ) => el.tagName ) ) {
+		if ( ! await field.inputValue() ) {
+			await field.selectOption( value, { force: true } );
+		}
+	} else if ( ! await field.inputValue() ) {
+		await field.fill( label );
+		await page.keyboard.press( 'Enter' );
+	}
+}
+
+/**
+ * Fill in the checkout as a guest and place the order. which: 'block' for WooCommerce's Checkout block, 'classic' for
+ * the [woocommerce_checkout] shortcode. pay: the payment method's id. With place false, stops before placing (see
+ * place()). An American address: the tests' shop is in California.
+ */
+async function checkout( page, which, pay = 'cod', place = true ) {
+	const block = 'block' === which;
+	const id = ( name ) => ( block ? '#billing-' : '#billing_' ) + name;
+	await page.waitForSelector( block ? '#email' : '#billing_email', { timeout: 30000 } );
+	if ( ! block ) {
+		await settled( page );
+	}
+	await page.fill( block ? '#email' : '#billing_email', 'sam@x.test' );
+	await pick( page, id( 'country' ), 'US', 'United States (US)' );
+	for ( const [ name, value ] of [ [ 'first_name', 'Sam' ], [ 'last_name', 'Lee' ], [ 'address_1', '1 Main Street' ], [ 'city', 'Los Angeles' ], [ 'postcode', '90210' ], [ 'phone', '5555550123' ] ] ) {
+		const field = page.locator( id( name ) );
+		if ( await field.count() && await field.isVisible() ) {
+			await field.fill( value );
+		}
+	}
+	await pick( page, id( 'state' ), 'CA', 'California' );
+	if ( block ) {
+		await page.locator( `input[name="radio-control-wc-payment-method-options"][value="${ pay }"]` ).check();
+	} else {
+		await settled( page );
+		await page.locator( `#payment_method_${ pay }` ).check();
+		await settled( page );
+	}
+	if ( place ) {
+		await placeOrder( page, which );
+		await page.waitForURL( /order-received/, { timeout: 30000 } );
+	}
+}
+
+/** Press the checkout's "Place order". */
+async function placeOrder( page, which ) {
+	await page.click( 'block' === which ? '.wc-block-components-checkout-place-order-button' : '#place_order' );
+}
+
 const shot = async ( page, name ) => ( await page.waitForTimeout( 700 ), page.screenshot( { path: path.join( shots, name + '.png' ), fullPage: true } ) );
-module.exports = { base, php, ok, axe, noSideways, signIn, run, shot, wipe };
+module.exports = { base, php, ok, axe, noSideways, signIn, run, shot, wipe, reads, checkout, placeOrder };

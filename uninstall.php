@@ -1,7 +1,8 @@
 <?php
 /**
  * Runs when the plugin is deleted. Keeps every event unless the site ticked "Delete all events and settings too"
- * (Events → Settings). On a network, each site decides for itself.
+ * (Events → Settings). On a network, each site decides for itself. WooCommerce keeps its orders. Ticket products are
+ * kept but made private, so no one can buy a ticket without its date. If the plugin comes back, they go on sale again.
  *
  * @package AshbiEvents
  */
@@ -16,6 +17,28 @@ $ashbev_clean_up = static function (): void {
 	foreach ( \Ashbi\Events\Install::jobs() as $ashbev_job ) {
 		wp_unschedule_hook( $ashbev_job );
 	}
+	delete_option( 'ashbev_version' ); // So the site sets itself up again, jobs too, if the plugin comes back.
+
+	// Ticket products go private, with or without the box: without the plugin, a ticket could be bought without its
+	// date. Made the way WordPress publishes a post, so it works with WooCommerce off. Orders aren't touched.
+	$ashbev_made = 0;
+	do {
+		$ashbev_ids = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID WHERE m.meta_key = %s AND p.post_type = 'product' AND p.post_status IN ( 'publish', 'future', 'draft', 'pending' ) ORDER BY p.ID LIMIT 100", \Ashbi\Events\Tickets\Products::EVENT ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- one-time cleanup.
+		$ashbev_got = 0;
+		foreach ( $ashbev_ids as $ashbev_id ) {
+			$ashbev_post = get_post( (int) $ashbev_id );
+			if ( $ashbev_post && $wpdb->update( $wpdb->posts, array( 'post_status' => 'private' ), array( 'ID' => $ashbev_post->ID ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- one-time cleanup; cache cleared below.
+				clean_post_cache( $ashbev_post->ID );
+				wp_transition_post_status( 'private', $ashbev_post->post_status, get_post( $ashbev_post->ID ) );
+				++$ashbev_got;
+			}
+		}
+		$ashbev_made += $ashbev_got;
+	} while ( $ashbev_ids && $ashbev_got );
+	if ( $ashbev_made ) {
+		update_option( \Ashbi\Events\Install::RESTORE, 'yes' );
+	}
+
 	if ( 'yes' !== get_option( 'ashbev_delete_data' ) ) {
 		return;
 	}
@@ -43,6 +66,8 @@ $ashbev_clean_up = static function (): void {
 	}
 
 	\Ashbi\Events\Event\Access::remove();
+	// Tickets go with their guests. Orders and ticket products are WooCommerce's, and are never deleted (see above).
+	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Tickets\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Mail\Queue::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Guests\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.
 	$wpdb->query( 'DROP TABLE IF EXISTS ' . \Ashbi\Events\Dates\Store::table() ); // phpcs:ignore WordPress.DB, PluginCheck.Security.DirectDB.UnescapedDBParameter -- our own table, one-time cleanup.

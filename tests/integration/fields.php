@@ -39,7 +39,7 @@ same( array( '2027-02-01 00:00', '2027-02-01 00:00', true ), array( $day['start'
 same( '2027-02-01 00:00', Fields::check( array( 'all_day' => '1' ) + $good )['start'], 'all day drops times' );
 ok( ! isset( Fields::check( array( 'sneaky' => 1 ) + $good )['sneaky'] ), 'unknown keys dropped' );
 same( 'https://example.com/book', Fields::check( array( 'join' => 'link', 'join_url' => 'example.com/book' ) + $good )['join_url'], 'a bare address gets https' );
-same( 'none', Fields::check( array( 'join' => 'tickets' ) + $good )['join'], 'unknown join' );
+same( 'none', Fields::check( array( 'join' => 'raffle' ) + $good )['join'], 'unknown join' );
 same( 'Open mic night', Fields::check( array( 'name' => " Open\nmic  night " ) + $good )['name'], 'name tidied' );
 // A link that isn't in use doesn't stop a save.
 ok( ! is_wp_error( Fields::check( array( 'join' => 'none', 'join_url' => 'javascript:1' ) + $good ) ), 'unused link' );
